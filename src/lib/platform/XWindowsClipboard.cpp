@@ -359,10 +359,14 @@ void XWindowsClipboard::clearConverters()
 
 IXWindowsClipboardConverter *XWindowsClipboard::getConverter(Atom target, bool onlyIfNotAdded) const
 {
+  // note -- must stay null when nothing matches.  falling back to the
+  // last converter answers targets we don't support (e.g. vim's
+  // _VIMENC_TEXT) with STRING data and the requestor never falls back
+  // to a target we do support, like UTF8_STRING.
   IXWindowsClipboardConverter *converter = nullptr;
   for (auto index = m_converters.begin(); index != m_converters.end(); ++index) {
-    converter = *index;
-    if (converter->getAtom() == target) {
+    if ((*index)->getAtom() == target) {
+      converter = *index;
       break;
     }
   }
