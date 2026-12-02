@@ -680,6 +680,8 @@ void KeyState::init()
   memset(&m_syntheticKeys, 0, sizeof(m_syntheticKeys));
   memset(&m_keyClientData, 0, sizeof(m_keyClientData));
   memset(&m_serverKeys, 0, sizeof(m_serverKeys));
+  memset(&m_fakedKeys, 0, sizeof(m_fakedKeys));
+  memset(&m_fakedKeyClientData, 0, sizeof(m_fakedKeyClientData));
 }
 
 void KeyState::onKey(KeyButton button, bool down, KeyModifierMask newState)
@@ -747,26 +749,51 @@ void KeyState::updateKeyMap(deskflow::KeyMap *existing)
 
 void KeyState::updateKeyState()
 {
-  // reset our state
+  // this is called when the system keyboard map changes (e.g. X11
+  // MappingNotify), which can happen at any time while the cursor is on
+  // this screen and keys we injected are still held.  if we forgot about
+  // those keys here, the server's key-up would find no entry in
+  // m_serverKeys and be dropped, and fakeAllKeysUp() would not know to
+  // release them either, leaving the key stuck down.  so keep the
+  // bookkeeping for every button we injected and haven't released yet.
+  for (KeyButton i = 0; i < IKeyState::s_numButtons; ++i) {
+    if (!m_fakedKeys[i]) {
+      m_syntheticKeys[i] = 0;
+      m_keyClientData[i] = 0;
+    } else if (m_syntheticKeys[i] <= 0) {
+      m_syntheticKeys[i] = 1;
+      m_keyClientData[i] = m_fakedKeyClientData[i];
+    }
+    if (m_serverKeys[i] != 0 && !m_fakedKeys[m_serverKeys[i]]) {
+      m_serverKeys[i] = 0;
+    }
+  }
   memset(&m_keys, 0, sizeof(m_keys));
-  memset(&m_syntheticKeys, 0, sizeof(m_syntheticKeys));
-  memset(&m_keyClientData, 0, sizeof(m_keyClientData));
-  memset(&m_serverKeys, 0, sizeof(m_serverKeys));
   m_activeModifiers.clear();
 
   // get the current keyboard state
   KeyButtonSet keysDown;
   pollPressedKeys(keysDown);
   for (const auto &key : keysDown) {
-    m_keys[key] = 1;
+    m_keys[key & kButtonMask] = 1;
+  }
+  for (KeyButton i = 0; i < IKeyState::s_numButtons; ++i) {
+    if (m_syntheticKeys[i] > m_keys[i]) {
+      m_keys[i] = m_syntheticKeys[i];
+    }
   }
 
   // get the current modifier state
   m_mask = pollActiveModifiers();
 
-  // set active modifiers
+  // set active modifiers.  the key map lists every key that can generate
+  // an active modifier; only keep the ones actually down (or locking), so
+  // that the release of a held modifier key deactivates its modifier.
   AddActiveModifierContext addModifierContext(pollActiveGroup(), m_mask, m_activeModifiers);
   m_keyMap.foreachKey(&KeyState::addActiveModifierCB, &addModifierContext);
+  std::erase_if(m_activeModifiers, [this](const auto &entry) {
+    return !entry.second.m_lock && m_keys[entry.second.m_button & kButtonMask] == 0;
+  });
 
   LOG_DEBUG1("modifiers on update: 0x%04x", m_mask);
 }
@@ -873,11 +900,17 @@ bool KeyState::fakeKeyRepeat(KeyID id, KeyModifierMask mask, int32_t count, KeyB
   if (localID != oldLocalID) {
     // replace key up with previous KeyButton but leave key down
     // alone so it uses the new KeyButton.
+    bool replaced = false;
     for (auto &key : keys) {
       if (key.m_type == Keystroke::KeyType::Button && key.m_data.m_button.m_button == localID) {
         key.m_data.m_button.m_button = oldLocalID;
+        replaced = true;
         break;
       }
+    }
+    if (!replaced) {
+      // no key-up to redirect, so release the old button explicitly
+      keys.insert(keys.begin(), Keystroke(oldLocalID, false, false, m_keyClientData[oldLocalID]));
     }
 
     // note that old key is now up
@@ -900,8 +933,10 @@ bool KeyState::fakeKeyRepeat(KeyID id, KeyModifierMask mask, int32_t count, KeyB
 bool KeyState::fakeKeyUp(KeyButton serverID)
 {
   // if we haven't seen this button go down then ignore it
-  KeyButton localID = m_serverKeys[serverID & kButtonMask];
+  serverID &= kButtonMask;
+  KeyButton localID = m_serverKeys[serverID];
   if (localID == 0) {
+    LOG_DEBUG1("ignoring key up for server button 0x%03x, not pressed", serverID);
     return false;
   }
 
@@ -944,8 +979,14 @@ void KeyState::fakeAllKeysUp()
 {
   Keystrokes keys;
   for (KeyButton i = 0; i < IKeyState::s_numButtons; ++i) {
-    if (m_syntheticKeys[i] > 0) {
+    if (m_fakedKeys[i]) {
+      // release on the same button and with the same client data as the press
+      LOG_DEBUG1("releasing injected button 0x%03x", i);
+      keys.push_back(Keystroke(i, false, false, m_fakedKeyClientData[i]));
+    } else if (m_syntheticKeys[i] > 0) {
       keys.push_back(Keystroke(i, false, false, m_keyClientData[i]));
+    }
+    if (m_syntheticKeys[i] > 0) {
       m_keys[i] = 0;
       m_syntheticKeys[i] = 0;
     }
@@ -1074,7 +1115,7 @@ void KeyState::fakeKeys(const Keystrokes &keys, uint32_t count)
         // send repeating events
         for (k = start; k != keys.end() && k->m_type == Keystroke::KeyType::Button && k->m_data.m_button.m_repeat;
              ++k) {
-          fakeKey(*k);
+          fakeAndTrackKey(*k);
         }
       }
 
@@ -1082,7 +1123,7 @@ void KeyState::fakeKeys(const Keystrokes &keys, uint32_t count)
       // repeat keys, exactly where we'd like to continue from.
     } else if (k->m_type != Keystroke::KeyType::Group || (!k->m_data.m_group.m_restore && m_isLangSyncEnabled)) {
       // send event
-      fakeKey(*k);
+      fakeAndTrackKey(*k);
 
       // next key
       ++k;
@@ -1091,6 +1132,22 @@ void KeyState::fakeKeys(const Keystrokes &keys, uint32_t count)
       ++k;
     }
   }
+}
+
+void KeyState::fakeAndTrackKey(const Keystroke &keystroke)
+{
+  if (keystroke.m_type == Keystroke::KeyType::Button) {
+    const KeyButton button = keystroke.m_data.m_button.m_button & kButtonMask;
+    if (button != 0) {
+      // auto-repeat is sent as a release/press pair, so the last keystroke
+      // for a button always leaves the ledger in the right state.
+      m_fakedKeys[button] = keystroke.m_data.m_button.m_press;
+      if (keystroke.m_data.m_button.m_press) {
+        m_fakedKeyClientData[button] = keystroke.m_data.m_button.m_client;
+      }
+    }
+  }
+  fakeKey(keystroke);
 }
 
 void KeyState::updateModifierKeyState(
