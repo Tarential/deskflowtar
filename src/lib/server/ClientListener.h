@@ -70,6 +70,7 @@ private:
   // client connection event handlers
   void handleClientConnecting();
   void handleClientAccepted(IDataSocket *socket);
+  void handleClientSocketFailed(IDataSocket *socket);
   void handleUnknownClient(ClientProxyUnknown *unknownClient);
   void handleClientDisconnected(ClientProxy *client);
 

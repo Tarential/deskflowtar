@@ -430,6 +430,7 @@ int SecureSocket::secureAccept(int socket)
     LOG_WARN("client connection may not be secure");
     m_secureReady = false;
     retry = 0;
+    sendEvent(EventTypes::SocketDisconnected);
     return -1; // Failed, error out
   }
 
