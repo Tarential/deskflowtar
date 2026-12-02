@@ -11,6 +11,15 @@ install(CODE "execute_process(COMMAND
   -timestamp -codesign=-
 )")
 
+# Bundle whatever macdeployqt missed (see the script for why)
+set(QT_LIB_DIR "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBS}")
+install(CODE "execute_process(COMMAND
+  \"${MY_DIR}/bundle-deps.sh\"
+  \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_PROJECT_PROPER_NAME}.app\"
+  \"${QT_LIB_DIR}\"
+  COMMAND_ERROR_IS_FATAL ANY
+)")
+
 set(OS_STRING "macos-${BUILD_ARCHITECTURE}")
 set(CPACK_PACKAGE_ICON "${MY_DIR}/dmg-volume.icns")
 set(CPACK_DMG_BACKGROUND_IMAGE "${MY_DIR}/dmg-background.tiff")

@@ -19,6 +19,19 @@ macro(configure_libs)
     )
   endif()
 
+  if(APPLE)
+    # Recent macOS SDKs no longer ship AGL, but Qt's FindWrapOpenGL still links it when the
+    # runtime framework exists. Point it at OpenGL (already linked) so the link doesn't fail.
+    set(_sdk "${CMAKE_OSX_SYSROOT}")
+    if(NOT _sdk)
+      execute_process(COMMAND xcrun --show-sdk-path OUTPUT_VARIABLE _sdk OUTPUT_STRIP_TRAILING_WHITESPACE)
+    endif()
+    if(_sdk AND NOT EXISTS "${_sdk}/System/Library/Frameworks/AGL.framework")
+      set(WrapOpenGL_AGL "-framework OpenGL" CACHE STRING "AGL is not in the SDK; use OpenGL" FORCE)
+    endif()
+    unset(_sdk)
+  endif()
+
   find_package(Qt6 ${REQUIRED_QT_VERSION} REQUIRED COMPONENTS Core Widgets Network)
   if(UNIX AND NOT APPLE)
       find_package(Qt6 ${REQUIRED_QT_VERSION} REQUIRED COMPONENTS DBus Xml)
@@ -137,7 +150,12 @@ macro(configure_unix_libs)
   endif()
 
   if(APPLE)
-    set(CMAKE_CXX_FLAGS "--sysroot ${CMAKE_OSX_SYSROOT} ${CMAKE_CXX_FLAGS} -DGTEST_USE_OWN_TR1_TUPLE=1")
+    # CMake 4 leaves CMAKE_OSX_SYSROOT empty and lets the compiler pick the SDK. An empty
+    # --sysroot would swallow the next flag and break linking, so only pass it when set.
+    if(CMAKE_OSX_SYSROOT)
+      set(CMAKE_CXX_FLAGS "--sysroot ${CMAKE_OSX_SYSROOT} ${CMAKE_CXX_FLAGS}")
+    endif()
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DGTEST_USE_OWN_TR1_TUPLE=1")
     find_library(lib_ScreenSaver ScreenSaver)
     find_library(lib_IOKit IOKit)
     find_library(lib_ApplicationServices ApplicationServices)
