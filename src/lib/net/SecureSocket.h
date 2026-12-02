@@ -95,5 +95,7 @@ private:
   std::unique_ptr<Ssl> m_ssl;
   bool m_secureReady = false;
   bool m_fatal = false;
+  // set when the last TLS operation wants the socket to become writable (rather than readable)
+  bool m_handshakeWantsWrite = false;
   SecurityLevel m_securityLevel = SecurityLevel::Encrypted;
 };

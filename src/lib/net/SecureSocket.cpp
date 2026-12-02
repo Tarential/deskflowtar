@@ -34,7 +34,6 @@
 //
 static const std::size_t s_maxInputBufferSize = 1024 * 1024;
 
-static const float s_retryDelay = 0.01f;
 
 struct Ssl
 {
@@ -383,13 +382,16 @@ void SecureSocket::createSSL()
 
 void SecureSocket::freeSSL()
 {
-  std::scoped_lock ssl_lock{ssl_mutex_};
-
   isFatal(true);
   // take socket from multiplexer ASAP otherwise the race condition
   // could cause events to get called on a dead object. TCPSocket
-  // will do this, too, but the double-call is harmless
+  // will do this, too, but the double-call is harmless.
+  // This must happen before taking ssl_mutex_: the multiplexer holds its job list
+  // lock while servicing a job, and the job (e.g. secureAccept) takes ssl_mutex_,
+  // so taking them in the opposite order here deadlocks.
   setJob(nullptr);
+
+  std::scoped_lock ssl_lock{ssl_mutex_};
   if (m_ssl) {
     if (m_ssl->m_ssl != nullptr) {
       SSL_shutdown(m_ssl->m_ssl);
@@ -449,7 +451,6 @@ int SecureSocket::secureAccept(int socket)
   if (retry > 0) {
     LOG_DEBUG2("retry accepting secure socket");
     m_secureReady = false;
-    Arch::sleep(s_retryDelay);
     return 0;
   }
 
@@ -497,7 +498,6 @@ int SecureSocket::secureConnect(int socket)
   if (retry > 0) {
     LOG_DEBUG2("retry connect secure socket");
     m_secureReady = false;
-    Arch::sleep(s_retryDelay);
     return 0;
   }
 
@@ -558,6 +558,7 @@ void SecureSocket::checkResult(int status, int &retry)
     break;
 
   case SSL_ERROR_WANT_READ:
+    m_handshakeWantsWrite = false;
     retry++;
     LOG_DEBUG2("want to read, error=%d, attempt=%d", errorCode, retry);
     break;
@@ -567,6 +568,7 @@ void SecureSocket::checkResult(int status, int &retry)
     // select action actually triggers on a write. This isn't necessary for
     // m_readable because the socket logic is always readable
     setWritable(true);
+    m_handshakeWantsWrite = true;
     retry++;
     LOG_DEBUG2("want to write, error=%d, attempt=%d", errorCode, retry);
     break;
@@ -664,8 +666,14 @@ bool SecureSocket::verifyCertFingerprint(const QString &FingerprintDatabasePath)
   return true;
 }
 
-ISocketMultiplexerJob *SecureSocket::serviceConnect(ISocketMultiplexerJob *job, bool, bool write, bool error)
+ISocketMultiplexerJob *SecureSocket::serviceConnect(ISocketMultiplexerJob *job, bool read, bool write, bool error)
 {
+  // The multiplexer runs every job whenever any socket is ready. Keep waiting (and keep
+  // the same job, so the poll set isn't rebuilt) unless this socket has something for us.
+  if (!read && !write && !error) {
+    return job;
+  }
+
   Lock lock(&getMutex());
 
   int status = 0;
@@ -686,14 +694,22 @@ ISocketMultiplexerJob *SecureSocket::serviceConnect(ISocketMultiplexerJob *job, 
     return newJob();
   }
 
-  // Retry case
+  // Retry case: wait only for the direction OpenSSL asked for. The socket is almost always
+  // writable, so also waiting for writability would make the multiplexer spin on this job
+  // until the peer speaks, starving every other connection.
   return new TSocketMultiplexerMethodJob<SecureSocket>(
-      this, &SecureSocket::serviceConnect, getSocket(), isReadable(), isWritable()
+      this, &SecureSocket::serviceConnect, getSocket(), !m_handshakeWantsWrite, m_handshakeWantsWrite
   );
 }
 
-ISocketMultiplexerJob *SecureSocket::serviceAccept(ISocketMultiplexerJob *job, bool, bool write, bool error)
+ISocketMultiplexerJob *SecureSocket::serviceAccept(ISocketMultiplexerJob *job, bool read, bool write, bool error)
 {
+  // The multiplexer runs every job whenever any socket is ready. Keep waiting (and keep
+  // the same job, so the poll set isn't rebuilt) unless this socket has something for us.
+  if (!read && !write && !error) {
+    return job;
+  }
+
   Lock lock(&getMutex());
 
   int status = 0;
@@ -713,9 +729,11 @@ ISocketMultiplexerJob *SecureSocket::serviceAccept(ISocketMultiplexerJob *job, b
     return newJob();
   }
 
-  // Retry case
+  // Retry case: wait only for the direction OpenSSL asked for. The socket is almost always
+  // writable, so also waiting for writability would make the multiplexer spin on this job
+  // until the peer speaks, starving every other connection.
   return new TSocketMultiplexerMethodJob<SecureSocket>(
-      this, &SecureSocket::serviceAccept, getSocket(), isReadable(), isWritable()
+      this, &SecureSocket::serviceAccept, getSocket(), !m_handshakeWantsWrite, m_handshakeWantsWrite
   );
 }
 
