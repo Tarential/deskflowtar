@@ -28,6 +28,8 @@ add_library(server STATIC
   ClientProxy1_7.h
   ClientProxy1_8.cpp
   ClientProxy1_8.h
+  ClientProxy1_9.cpp
+  ClientProxy1_9.h
   ClientProxyUnknown.cpp
   ClientProxyUnknown.h
   Config.cpp
@@ -36,6 +38,8 @@ add_library(server STATIC
   InputFilter.h
   PrimaryClient.cpp
   PrimaryClient.h
+  PushedConfig.cpp
+  PushedConfig.h
   Server.cpp
   Server.h
 )

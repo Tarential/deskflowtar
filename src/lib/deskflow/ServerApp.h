@@ -82,6 +82,8 @@ public:
   //
 
   void reloadConfig();
+  void addConfigProviderScreen();
+  void handleConfigPushed(const Event &e);
   void forceReconnect();
   void resetServer();
   void handleClientConnected(const Event &e, ClientListener *listener);

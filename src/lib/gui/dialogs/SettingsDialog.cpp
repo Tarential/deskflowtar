@@ -151,6 +151,8 @@ void SettingsDialog::accept()
   Settings::setValue(Settings::Security::TlsEnabled, ui->groupSecurity->isChecked());
   Settings::setValue(Settings::Client::LanguageSync, ui->cbLanguageSync->isChecked());
   Settings::setValue(Settings::Client::InvertScrollDirection, ui->cbScrollDirection->isChecked());
+  Settings::setValue(Settings::Client::PushServerConfig, ui->cbPushServerConfig->isChecked());
+  Settings::setValue(Settings::Server::ConfigProvider, ui->lineConfigProvider->text().trimmed());
   Settings::setValue(Settings::Gui::CloseToTray, ui->cbCloseToTray->isChecked());
   Settings::setValue(Settings::Gui::SymbolicTrayIcon, ui->rbIconMono->isChecked());
   Settings::setValue(Settings::Security::CheckPeers, ui->cbRequireClientCert->isChecked());
@@ -176,6 +178,8 @@ void SettingsDialog::loadFromConfig()
   ui->cbPreventSleep->setChecked(Settings::value(Settings::Core::PreventSleep).toBool());
   ui->cbLanguageSync->setChecked(Settings::value(Settings::Client::LanguageSync).toBool());
   ui->cbScrollDirection->setChecked(Settings::value(Settings::Client::InvertScrollDirection).toBool());
+  ui->cbPushServerConfig->setChecked(Settings::value(Settings::Client::PushServerConfig).toBool());
+  ui->lineConfigProvider->setText(Settings::value(Settings::Server::ConfigProvider).toString());
   ui->cbCloseToTray->setChecked(Settings::value(Settings::Gui::CloseToTray).toBool());
   ui->cbElevateDaemon->setChecked(Settings::value(Settings::Daemon::Elevate).toBool());
   ui->cbAutoUpdate->setChecked(Settings::value(Settings::Gui::AutoUpdateCheck).toBool());
@@ -277,6 +281,7 @@ void SettingsDialog::updateControls()
   }
 
   ui->groupClientOptions->setEnabled(writable && isClientMode());
+  ui->groupServerOptions->setEnabled(writable && !isClientMode());
 
   ui->widgetLogFilename->setEnabled(writable && logToFile);
 

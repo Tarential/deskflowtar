@@ -33,7 +33,7 @@ void HelloBack::Deps::incompatible(int major, int minor)
 // HelloBack
 //
 
-void HelloBack::handleHello(deskflow::IStream *stream, const std::string &clientName) const
+std::optional<int16_t> HelloBack::handleHello(deskflow::IStream *stream, const std::string &clientName) const
 {
   int16_t serverMajor;
   int16_t serverMinor;
@@ -47,7 +47,7 @@ void HelloBack::handleHello(deskflow::IStream *stream, const std::string &client
 
   if (protocolName != kSynergyProtocolName && protocolName != kBarrierProtocolName) {
     m_deps->invalidHello();
-    return;
+    return std::nullopt;
   }
 
   // check versions
@@ -61,7 +61,7 @@ void HelloBack::handleHello(deskflow::IStream *stream, const std::string &client
     helloBackMinor = serverMinor;
   } else if (serverMajor < m_majorVersion || (serverMajor == m_majorVersion && serverMinor < m_minorVersion)) {
     m_deps->incompatible(serverMajor, serverMinor);
-    return;
+    return std::nullopt;
   }
 
   // say hello back with same protocol name and version
@@ -71,16 +71,20 @@ void HelloBack::handleHello(deskflow::IStream *stream, const std::string &client
   // doesn't support formatting fixed length strings yet.
   std::string helloBackMessage = protocolName + kMsgHelloBackArgs;
   ProtocolUtil::writef(stream, helloBackMessage.c_str(), helloBackMajor, helloBackMinor, &clientName);
+  return helloBackMinor;
 }
 
 bool HelloBack::shouldDowngrade(int major, int minor) const
 {
   const std::map<int, std::set<int>> map{
-      // 1.6 is compatible with 1.7 and 1.8
-      {6, {7, 8}},
+      // 1.6 is compatible with 1.7, 1.8 and 1.9
+      {6, {7, 8, 9}},
 
-      // 1.7 is compatible with 1.8
-      {7, {8}},
+      // 1.7 is compatible with 1.8 and 1.9
+      {7, {8, 9}},
+
+      // 1.8 is compatible with 1.9
+      {8, {9}},
   };
 
   if (major == m_majorVersion) {

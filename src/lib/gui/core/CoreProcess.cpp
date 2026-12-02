@@ -516,6 +516,11 @@ bool CoreProcess::addServerArgs(QStringList &args, QString &app)
 
   args << "-c" << configFilename;
   qInfo("core config file: %s", qPrintable(configFilename));
+
+  if (const auto provider = Settings::value(Settings::Server::ConfigProvider).toString(); !provider.isEmpty()) {
+    args << "--config-from-client" << provider;
+  }
+
   // bizarrely, the tls cert path arg was being given to the core client.
   // since it's not clear why (it is only needed for the server), this has now
   // been moved to server args.
@@ -550,6 +555,11 @@ bool CoreProcess::addClientArgs(QStringList &args, QString &app)
 
   if (Settings::value(Settings::Client::InvertScrollDirection).toBool()) {
     args << "--invert-scroll";
+  }
+
+  if (Settings::value(Settings::Client::PushServerConfig).toBool()) {
+    // the layout is edited in this GUI's server config dialog, the same as in server mode
+    args << "--push-config" << persistServerConfig();
   }
 
   if (correctedAddress().isEmpty()) {

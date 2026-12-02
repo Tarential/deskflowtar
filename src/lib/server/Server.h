@@ -142,6 +142,15 @@ public:
   */
   bool setConfig(const ServerConfig &);
 
+  //! Set the configuration provider
+  /*!
+  Names the one client screen that is allowed to push a configuration
+  (protocol 1.9+).  Pushes from it are forwarded as a ServerConfigPushed
+  event targeted at this server; pushes from any other client are ignored.
+  An empty name (the default) ignores all pushes.
+  */
+  void setConfigProvider(const std::string &screenName);
+
   //! Add a client
   /*!
   Adds \p client to the server.  The client is adopted and will be
@@ -293,6 +302,7 @@ private:
   void handleShapeChanged(BaseClientProxy *client);
   void handleClipboardGrabbed(const Event &event, BaseClientProxy *client);
   void handleClipboardChanged(const Event &event, BaseClientProxy *client);
+  void handleConfigPushed(const Event &event, const BaseClientProxy *client);
   void handleKeyDownEvent(const Event &event);
   void handleKeyUpEvent(const Event &event);
   void handleKeyRepeatEvent(const Event &event);
@@ -458,5 +468,7 @@ private:
   bool m_lockedToScreen = false;
 
   bool m_disableLockToScreen = false;
+
+  std::string m_configProvider;
   bool m_enableClipboard = true;
 };

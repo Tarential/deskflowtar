@@ -745,6 +745,12 @@ void ServerProxy::screensaver()
   m_client->screensaver(on != 0);
 }
 
+void ServerProxy::sendConfig(const std::string &config)
+{
+  LOG_DEBUG("sending config to server, %zu bytes", config.size());
+  ProtocolUtil::writef(m_stream, kMsgDConfig, &config);
+}
+
 void ServerProxy::resetOptions()
 {
   // parse

@@ -47,7 +47,7 @@ static const int16_t kProtocolMajorVersion = 1;
  * @note When incrementing the minor version, the Deskflow application version should also increment
  * @since Protocol version 1.0
  */
-static const int16_t kProtocolMinorVersion = 8;
+static const int16_t kProtocolMinorVersion = 9;
 
 /**
  * @brief Default TCP port for Deskflow connections
@@ -1147,6 +1147,27 @@ extern const char *const kMsgDSecureInputNotification;
  * @since Protocol version 1.8
  */
 extern const char *const kMsgDLanguageSynchronisation;
+
+/**
+ * @brief Push server configuration
+ *
+ * **Message Code**: `"DCFG"`
+ * **Direction**: Secondary → Primary
+ * **Format**: `"DCFG%s"`
+ * **Parameters**:
+ * - `$1`: Configuration (string) - Full server configuration in the text config file format
+ *
+ * Sent by a client after the handshake completes, when that client has been
+ * set up to hold the server's configuration. The server applies it only if it
+ * was started with that client named as its configuration provider (and with
+ * client certificate checking enabled); otherwise the message is ignored.
+ *
+ * This lets the screen layout live on a machine other than the one that has
+ * the keyboard and mouse.
+ *
+ * @since Protocol version 1.9
+ */
+extern const char *const kMsgDConfig;
 
 /** @} */ // end of protocol_system group
 

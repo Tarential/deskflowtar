@@ -30,6 +30,9 @@ public:
   std::string m_configFile = "";
   std::shared_ptr<Config> m_config;
   bool m_chkPeerCert = true;
+
+  /// Screen name of the client allowed to push this server's config; empty disables pushing
+  std::string m_configProvider = "";
 };
 
 } // namespace deskflow

@@ -25,10 +25,12 @@ private Q_SLOTS:
   void server_setAddress();
   void server_setConfigFile();
   void server_unexpectedParam();
+  void server_setConfigProvider();
   void clientArgs();
   void client_yScroll();
   void client_setLangSync();
   void client_setInvertScroll();
+  void client_setPushConfig();
   void client_commonArgs();
   void client_setAddress();
   void client_badArgs();

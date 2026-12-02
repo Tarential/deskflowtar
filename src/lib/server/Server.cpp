@@ -26,6 +26,7 @@
 #include "server/ClientProxy.h"
 #include "server/ClientProxyUnknown.h"
 #include "server/PrimaryClient.h"
+#include "server/PushedConfig.h"
 
 #ifdef _WIN32
 #include <array>
@@ -221,6 +222,11 @@ bool Server::setConfig(const ServerConfig &config)
   }
 
   return true;
+}
+
+void Server::setConfigProvider(const std::string &screenName)
+{
+  m_configProvider = screenName;
 }
 
 void Server::adoptClient(BaseClientProxy *client)
@@ -1211,6 +1217,33 @@ void Server::handleClipboardGrabbed(const Event &event, BaseClientProxy *grabber
   }
 }
 
+void Server::handleConfigPushed(const Event &event, const BaseClientProxy *client)
+{
+  const auto *info = dynamic_cast<const deskflow::server::PushedConfigInfo *>(event.getDataObject());
+  if (info == nullptr) {
+    return;
+  }
+
+  const std::string sender = getName(client);
+  if (m_configProvider.empty()) {
+    LOG_WARN("ignoring config pushed by \"%s\", no config provider is set", sender.c_str());
+    return;
+  }
+
+  // compare canonical names so an alias of the provider also counts
+  std::string provider = m_config->getCanonicalName(m_configProvider);
+  if (provider.empty()) {
+    provider = m_configProvider;
+  }
+  if (sender != provider) {
+    LOG_WARN("ignoring config pushed by \"%s\", only \"%s\" may push config", sender.c_str(), provider.c_str());
+    return;
+  }
+
+  auto *forwarded = new deskflow::server::PushedConfigInfo(sender, info->m_text);
+  m_events->addEvent(Event(EventTypes::ServerConfigPushed, this, forwarded));
+}
+
 void Server::handleClipboardChanged(const Event &event, BaseClientProxy *client)
 {
   // ignore events from unknown clients
@@ -1864,6 +1897,9 @@ bool Server::addClient(BaseClientProxy *client)
   m_events->addHandler(EventTypes::ClipboardChanged, client->getEventTarget(), [this, client](const auto &e) {
     handleClipboardChanged(e, client);
   });
+  m_events->addHandler(EventTypes::ClientProxyConfigPushed, client->getEventTarget(), [this, client](const auto &e) {
+    handleConfigPushed(e, client);
+  });
 
   // add to list
   m_clientSet.insert(client);
@@ -1894,6 +1930,7 @@ bool Server::removeClient(BaseClientProxy *client)
   m_events->removeHandler(ScreenShapeChanged, client->getEventTarget());
   m_events->removeHandler(ClipboardGrabbed, client->getEventTarget());
   m_events->removeHandler(ClipboardChanged, client->getEventTarget());
+  m_events->removeHandler(ClientProxyConfigPushed, client->getEventTarget());
 
   // remove from list
   m_clients.erase(getName(client));

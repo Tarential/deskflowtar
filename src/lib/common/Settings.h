@@ -36,6 +36,7 @@ public:
     inline static const auto Binary = QStringLiteral("client/binary");
     inline static const auto InvertScrollDirection = QStringLiteral("client/invertScrollDirection");
     inline static const auto LanguageSync = QStringLiteral("client/languageSync");
+    inline static const auto PushServerConfig = QStringLiteral("client/pushServerConfig");
     inline static const auto RemoteHost = QStringLiteral("client/remoteHost");
     inline static const auto XdpRestoreToken = QStringLiteral("client/xdpRestoreToken");
   };
@@ -84,6 +85,7 @@ public:
   struct Server
   {
     inline static const auto Binary = QStringLiteral("server/binary");
+    inline static const auto ConfigProvider = QStringLiteral("server/configProvider");
     inline static const auto ConfigVisible = QStringLiteral("server/configVisible");
     inline static const auto ExternalConfig = QStringLiteral("server/externalConfig");
     inline static const auto ExternalConfigFile = QStringLiteral("server/externalConfigFile");
@@ -161,6 +163,7 @@ private:
       Settings::Client::Binary
     , Settings::Client::InvertScrollDirection
     , Settings::Client::LanguageSync
+    , Settings::Client::PushServerConfig
     , Settings::Client::RemoteHost
     , Settings::Client::XdpRestoreToken
     , Settings::Core::CoreMode
@@ -190,6 +193,7 @@ private:
     , Settings::Security::KeySize
     , Settings::Security::TlsEnabled
     , Settings::Server::Binary
+    , Settings::Server::ConfigProvider
     , Settings::Server::ConfigVisible
     , Settings::Server::ExternalConfig
     , Settings::Server::ExternalConfigFile

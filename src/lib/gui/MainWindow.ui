@@ -361,6 +361,16 @@
                </property>
               </widget>
              </item>
+             <item>
+              <widget class="QPushButton" name="btnConfigureLayout">
+               <property name="toolTip">
+                <string>Edit the screen layout that this computer sends to the server.</string>
+               </property>
+               <property name="text">
+                <string>&amp;Layout</string>
+               </property>
+              </widget>
+             </item>
             </layout>
            </widget>
           </item>

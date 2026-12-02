@@ -11,6 +11,7 @@
 #include "arch/Arch.h"
 #include "base/IEventQueue.h"
 #include "base/Log.h"
+#include "base/Path.h"
 #include "base/TMethodJob.h"
 #include "client/ServerProxy.h"
 #include "deskflow/AppUtil.h"
@@ -166,6 +167,38 @@ void Client::handshakeComplete()
   m_ready = true;
   m_screen->enable();
   sendEvent(EventTypes::ClientConnected, nullptr);
+  pushConfig();
+}
+
+void Client::pushConfig() const
+{
+  const auto &path = m_args.m_pushConfigFile;
+  if (path.empty() || m_server == nullptr) {
+    return;
+  }
+
+  if (m_serverMinorVersion < 9) {
+    LOG_WARN("server protocol 1.%d is too old to accept a pushed config (needs 1.9)", m_serverMinorVersion);
+    return;
+  }
+
+  // read the file on every connect so edits take effect on the next reconnect
+  std::ifstream file(deskflow::filesystem::path(path));
+  if (!file.is_open()) {
+    LOG_ERR("cannot open config to push: %s", path.c_str());
+    return;
+  }
+  std::stringstream text;
+  text << file.rdbuf();
+
+  const std::string config = text.str();
+  if (config.size() > PROTOCOL_MAX_STRING_LENGTH) {
+    LOG_ERR("config to push is too large: %zu bytes", config.size());
+    return;
+  }
+
+  LOG_NOTE("pushing config to server: %s", path.c_str());
+  m_server->sendConfig(config);
 }
 
 bool Client::isConnected() const
@@ -591,7 +624,7 @@ void Client::handleClipboardGrabbed(const Event &event)
 
 void Client::handleHello()
 {
-  m_pHelloBack->handleHello(m_stream, m_name);
+  m_serverMinorVersion = m_pHelloBack->handleHello(m_stream, m_name).value_or(0);
 
   // now connected but waiting to complete handshake
   setupScreen();

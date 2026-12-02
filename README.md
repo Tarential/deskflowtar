@@ -18,6 +18,72 @@ TLS encryption is enabled by default. Wayland is supported. Clipboard sharing is
 > - Discussion also happens on IRC: `#deskflow` or `#deskflow-dev` on [Libera Chat](https://libera.chat/)
 > - Start a [new discussion](https://github.com/deskflow/deskflow/discussions) on our GitHub project.
 
+## Features in this fork
+
+### Screen layout held by a client
+
+Normally the screen layout (the server config) lives on the server, which is the computer with the
+keyboard and mouse. In this fork, a client can hold the layout instead and send it to the server each
+time it connects. The server needs no layout of its own and never has to read files from another
+computer.
+
+This helps when the keyboard-and-mouse computer dual-boots: both of its OSes accept the layout from
+the same always-on client, so you keep one layout instead of two.
+
+**How it behaves**
+
+- The server names one client as its *config provider*. That client can always connect, even when
+  the server has no config file.
+- After connecting, the provider sends its layout. The server checks it and replaces its current
+  layout without restarting.
+- The server rejects a layout that doesn't parse, or that leaves out either the server's own screen
+  name or the provider's screen name. The server's name can appear as an alias.
+- The server ignores layouts from any other client.
+- The client reads the file each time it connects, so edits take effect on the next reconnect.
+- The server keeps the pushed layout only in memory. After a restart it waits for the provider to
+  connect again (clients reconnect automatically).
+
+**Requirements**
+
+- Both ends must run this fork. It uses protocol version 1.9. Older clients and servers still
+  connect, but a client talking to a server older than 1.9 won't send its layout. It logs a warning
+  instead.
+- The server must use TLS with client certificate checking, because a pushed layout replaces the
+  whole config. Without it, the server refuses to start in this mode.
+- The server must use a screen name that appears in the layout. On a dual-boot computer, set the
+  same screen name in both OSes, or add the second name as an alias.
+
+**Command line**
+
+```sh
+# Server: config file optional, accept the layout from the client named "layoutpc"
+deskflow-core server --name gamingpc --enable-crypto --config-from-client layoutpc
+
+# Client "layoutpc": send this layout each time we connect
+deskflow-core client --name layoutpc --enable-crypto --push-config ~/deskflow-layout.conf gamingpc.local
+```
+
+If `--config <file>` is also given, the server uses that file until the provider sends its layout.
+
+When the core runs without the GUI, it reads TLS files from `<settings dir>/tls/`, for example
+`~/.config/Deskflow/tls/` on Linux:
+
+- `deskflow.pem`: this computer's certificate and private key
+- `trusted-servers`: on clients, the fingerprints of servers to trust
+- `trusted-clients`: on servers, the fingerprints of clients to trust
+
+Each trusted line has the form `v2:sha256:<lowercase hex>`. The GUI creates these files and asks
+you to confirm fingerprints the first time two computers connect.
+
+**GUI**
+
+- *Server*: Settings → Server mode → **Accept screen layout from client**. Enter the client's
+  screen name, or leave it empty to turn the feature off.
+- *Client*: Settings → Client mode → **Send this computer's screen layout to the server**. A
+  **Layout** button then appears next to the server address. It opens the usual layout editor, and
+  saving there reconnects and sends the new layout. To send an existing config file, choose it as
+  the external config in that editor.
+
 ## Download
 
 [![Downloads: Stable Release](https://img.shields.io/github/downloads/deskflow/deskflow/latest/total?style=for-the-badge&logo=github&label=Download%20Stable)](https://github.com/deskflow/deskflow/releases/latest)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[![Downloads: Continuous Build](https://img.shields.io/github/downloads/deskflow/deskflow/continuous/total?style=for-the-badge&logo=github&label=Download%20Continuous)](https://github.com/deskflow/deskflow/releases/continuous)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[![Download From Flathub](https://img.shields.io/flathub/downloads/org.deskflow.deskflow?style=for-the-badge&logo=flathub&label=Download%20from%20flathub)](https://flathub.org/apps/org.deskflow.deskflow)

@@ -39,6 +39,8 @@ bool ArgParser::parseServerArgs(deskflow::ServerArgs &args, int argc, const char
       args.m_configFile = argv[++i];
     } else if (isArg(i, argc, argv, nullptr, "--disable-client-cert-check")) {
       args.m_chkPeerCert = false;
+    } else if (isArg(i, argc, argv, nullptr, "--config-from-client", 1)) {
+      args.m_configProvider = argv[++i];
     } else {
       LOG_CRIT("%s: unrecognized option `%s'" BYE, args.m_pname, argv[i], args.m_pname);
       return false;
@@ -73,6 +75,8 @@ bool ArgParser::parseClientArgs(deskflow::ClientArgs &args, int argc, const char
       args.m_enableLangSync = true;
     } else if (isArg(i, argc, argv, nullptr, "--invert-scroll")) {
       args.m_clientScrollDirection = deskflow::ClientScrollDirection::Inverted;
+    } else if (isArg(i, argc, argv, nullptr, "--push-config", 1)) {
+      args.m_pushConfigFile = argv[++i];
     } else {
       if (i + 1 == argc) {
         args.m_serverAddress = argv[i];

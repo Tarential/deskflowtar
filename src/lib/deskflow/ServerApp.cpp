@@ -25,6 +25,7 @@
 #include "server/ClientProxy.h"
 #include "server/Config.h"
 #include "server/PrimaryClient.h"
+#include "server/PushedConfig.h"
 #include "server/Server.h"
 
 // must be before screen header includes
@@ -105,6 +106,7 @@ void ServerApp::help()
        << "Usage: " << kAppId << "-core server"
        << " --config <pathname>"
        << " [--address <address>]"
+       << " [--config-from-client <screen-name>]"
 
 #if WINAPI_XWINDOWS
        << " [--display <display>]"
@@ -113,6 +115,11 @@ void ServerApp::help()
        << s_helpSysArgs << s_helpCommonArgs << "\n"
        << "  -a, --address <address>  listen for clients on the given address.\n"
        << "  -c, --config <pathname>  path of the configuration file\n"
+       << "      --config-from-client <screen-name>\n"
+       << "                           accept the configuration pushed by this\n"
+       << "                             client, replacing the current one.\n"
+       << "                             --config becomes optional. requires\n"
+       << "                             TLS with client certificate checking.\n"
        << s_helpGeneralArgs
        << "      --disable-client-cert-check disable client SSL certificate \n"
           "                                     checking (deprecated)\n"
@@ -148,6 +155,7 @@ void ServerApp::reloadConfig()
 {
   LOG_DEBUG("reload configuration");
   if (loadConfig(args().m_configFile)) {
+    addConfigProviderScreen();
     if (m_server != nullptr) {
       m_server->setConfig(*args().m_config);
     }
@@ -158,6 +166,12 @@ void ServerApp::reloadConfig()
 void ServerApp::loadConfig()
 {
   const auto path = args().m_configFile;
+  if (path.empty() && !args().m_configProvider.empty()) {
+    // the config will be pushed by the provider once it connects
+    LOG_NOTE("no configuration file, waiting for config from \"%s\"", args().m_configProvider.c_str());
+    return;
+  }
+
   if (path.empty()) {
     LOG_CRIT("no configuration path provided");
     bye(s_exitConfig);
@@ -187,6 +201,43 @@ bool ServerApp::loadConfig(const std::string &pathname)
     LOG_ERR("cannot read configuration \"%s\": %s", pathname.c_str(), e.what());
   }
   return false;
+}
+
+void ServerApp::addConfigProviderScreen()
+{
+  // the provider has to be in the config before it can connect and push the real one
+  const auto &provider = args().m_configProvider;
+  if (!provider.empty() && !args().m_config->isScreen(provider)) {
+    LOG_DEBUG("adding config provider screen \"%s\" to configuration", provider.c_str());
+    args().m_config->addScreen(provider);
+  }
+}
+
+void ServerApp::handleConfigPushed(const Event &e)
+{
+  const auto *info = dynamic_cast<const deskflow::server::PushedConfigInfo *>(e.getDataObject());
+  if (info == nullptr || m_server == nullptr) {
+    return;
+  }
+
+  // check against our own name (not its canonical form in the current config) so a pushed
+  // config may rename the screen as long as it keeps our name as an alias
+  ServerConfig pushed(getEvents());
+  if (auto error = deskflow::server::parsePushedConfig(info->m_text, args().m_name, info->m_sender, pushed); error) {
+    LOG_ERR("rejected config from \"%s\": %s", info->m_sender.c_str(), error->c_str());
+    return;
+  }
+
+  // the listen address was fixed when the server started; keep it across pushes
+  const NetworkAddress address = args().m_config->getDeskflowAddress();
+  *args().m_config = pushed;
+  args().m_config->setDeskflowAddress(address);
+
+  if (!m_server->setConfig(*args().m_config)) {
+    LOG_ERR("server refused config from \"%s\"", info->m_sender.c_str());
+    return;
+  }
+  LOG_NOTE("applied config from \"%s\"", info->m_sender.c_str());
 }
 
 void ServerApp::forceReconnect()
@@ -228,6 +279,7 @@ void ServerApp::closeServer(Server *server)
   getEvents()->removeHandler(EventTypes::Timer, timer);
   getEvents()->deleteTimer(timer);
   getEvents()->removeHandler(EventTypes::ServerDisconnected, server);
+  getEvents()->removeHandler(EventTypes::ServerConfigPushed, server);
 
   // done with server
   delete server;
@@ -546,6 +598,10 @@ Server *ServerApp::openServer(ServerConfig &config, PrimaryClient *primaryClient
   auto *server = new Server(config, primaryClient, m_serverScreen, getEvents(), args());
   try {
     getEvents()->addHandler(EventTypes::ServerScreenSwitched, server, [this](const auto &) { handleScreenSwitched(); });
+    if (!args().m_configProvider.empty()) {
+      server->setConfigProvider(args().m_configProvider);
+      getEvents()->addHandler(EventTypes::ServerConfigPushed, server, [this](const auto &e) { handleConfigPushed(e); });
+    }
 
   } catch (std::bad_alloc &ba) {
     delete server;
@@ -580,6 +636,16 @@ int ServerApp::mainLoop()
   // as the default
   if (args().m_config->begin() == args().m_config->end()) {
     args().m_config->addScreen(args().m_name);
+  }
+
+  if (!args().m_configProvider.empty()) {
+    // a pushed config replaces the whole layout, so only accept it from a client
+    // whose certificate we've verified
+    if (!args().m_enableCrypto || !args().m_chkPeerCert) {
+      LOG_CRIT("--config-from-client requires TLS with client certificate checking enabled");
+      return s_exitConfig;
+    }
+    addConfigProviderScreen();
   }
 
   // set the contact address, if provided, in the config.

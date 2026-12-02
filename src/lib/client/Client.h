@@ -181,6 +181,7 @@ private:
   void handleResume();
   void sendClipboardThread(void *);
   void bindNetworkInterface(IDataSocket *socket) const;
+  void pushConfig() const;
 
 private:
   std::string m_name;
@@ -205,4 +206,5 @@ private:
   deskflow::ClientArgs m_args;
   size_t m_resolvedAddressesCount = 0;
   std::unique_ptr<deskflow::client::HelloBack> m_pHelloBack;
+  int16_t m_serverMinorVersion = 0;
 };

@@ -114,6 +114,11 @@ enum class EventTypes : uint32_t
   */
   ClientProxyUnknownFailure,
 
+  /** This event is sent when a client pushes a server configuration (protocol 1.9+).
+      The target is getEventTarget(). The data object is a deskflow::server::PushedConfigInfo.
+  */
+  ClientProxyConfigPushed,
+
   /** This event is sent when a client screen has connected.
       The event data is a pointer to ScreenConnectedInfo that indicates the connected screen.
   */
@@ -121,6 +126,11 @@ enum class EventTypes : uint32_t
 
   /// This is event sent when all the clients have disconnected.
   ServerDisconnected,
+
+  /** This event is sent when the configuration provider client pushes a configuration.
+      The target is the server. The data object is a deskflow::server::PushedConfigInfo.
+  */
+  ServerConfigPushed,
 
   /** This event is sent to inform the server to switch screens.
       The event data is a pointer to SwitchToScreenInfo that indicates the target screen.

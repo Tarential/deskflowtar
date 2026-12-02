@@ -225,3 +225,40 @@ TEST(HelloBackTests, handleHello_synergyProtocolCompat_wroteHelloBack)
 
   helloBack.handleHello(&stream, clientName);
 }
+
+TEST(HelloBackTests, handleHello_synergyProtocolCurrent_returnsNegotiatedVersion)
+{
+  auto deps = std::make_shared<NiceMock<MockDeps>>();
+  HelloBack helloBack(deps, 1, 9);
+  NiceMock<MockStream> stream;
+
+  setupMockHelloRead(stream, "Synergy", 1, 9);
+
+  EXPECT_EQ(helloBack.handleHello(&stream, "stub"), 9);
+}
+
+// A 1.9 client must still talk to a 1.8 server, and must know it negotiated
+// 1.8 so it doesn't send 1.9-only messages such as a pushed config.
+TEST(HelloBackTests, handleHello_synergyProtocol1_8Server_downgradesTo1_8)
+{
+  auto deps = std::make_shared<NiceMock<MockDeps>>();
+  HelloBack helloBack(deps, 1, 9);
+  NiceMock<MockStream> stream;
+
+  setupMockHelloRead(stream, "Synergy", 1, 8);
+  setupMockHelloBackWrite(stream, "Synergy", 1, 8, "test client");
+
+  EXPECT_CALL(*deps, incompatible(_, _)).Times(0);
+  EXPECT_EQ(helloBack.handleHello(&stream, "test client"), 8);
+}
+
+TEST(HelloBackTests, handleHello_nastyProtocol_returnsNullopt)
+{
+  auto deps = std::make_shared<NiceMock<MockDeps>>();
+  HelloBack helloBack(deps);
+  NiceMock<MockStream> stream;
+
+  setupMockHelloRead(stream, "ShareMouse", 0, 0);
+
+  EXPECT_FALSE(helloBack.handleHello(&stream, "stub").has_value());
+}

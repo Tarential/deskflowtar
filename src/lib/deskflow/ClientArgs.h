@@ -38,5 +38,10 @@ public:
    * @brief m_serverAddress stores deskflow server address
    */
   std::string m_serverAddress;
+
+  /**
+   * @brief m_pushConfigFile server config file to push to the server after connecting; empty disables pushing
+   */
+  std::string m_pushConfigFile;
 };
 } // namespace deskflow

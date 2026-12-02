@@ -193,6 +193,17 @@ void ArgParserTests::server_unexpectedParam()
   QVERIFY(!m_parser.parseServerArgs(serverArgs, argc, kUnknownCmd.data()));
 }
 
+void ArgParserTests::server_setConfigProvider()
+{
+  deskflow::ServerArgs serverArgs;
+  const int argc = 3;
+  std::array<const char *, argc> kCmd = {"stub", "--config-from-client", "tvcomp"};
+
+  QVERIFY(m_parser.parseServerArgs(serverArgs, argc, kCmd.data()));
+
+  QCOMPARE(serverArgs.m_configProvider, "tvcomp");
+}
+
 void ArgParserTests::serverArgs()
 {
   deskflow::ServerArgs args;
@@ -245,6 +256,18 @@ void ArgParserTests::client_setInvertScroll()
   m_parser.parseClientArgs(clientArgs, argc, kLangCmd.data());
 
   QCOMPARE(clientArgs.m_clientScrollDirection, deskflow::ClientScrollDirection::Inverted);
+}
+
+void ArgParserTests::client_setPushConfig()
+{
+  deskflow::ClientArgs clientArgs;
+  const int argc = 4;
+  std::array<const char *, argc> kCmd = {"stub", "--push-config", "/path/to/server.conf", "127.0.0.1"};
+
+  QVERIFY(m_parser.parseClientArgs(clientArgs, argc, kCmd.data()));
+
+  QCOMPARE(clientArgs.m_pushConfigFile, "/path/to/server.conf");
+  QCOMPARE(clientArgs.m_serverAddress, "127.0.0.1");
 }
 
 void ArgParserTests::client_commonArgs()

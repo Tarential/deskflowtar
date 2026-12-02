@@ -11,6 +11,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 namespace deskflow::client {
 
@@ -56,8 +57,9 @@ public:
 
   /**
    * @brief Handle hello message from server and reply with hello back.
+   * @return The negotiated protocol minor version, or std::nullopt if the hello was refused.
    */
-  void handleHello(deskflow::IStream *stream, const std::string &clientName) const;
+  std::optional<int16_t> handleHello(deskflow::IStream *stream, const std::string &clientName) const;
 
 private:
   bool shouldDowngrade(int major, int minor) const;

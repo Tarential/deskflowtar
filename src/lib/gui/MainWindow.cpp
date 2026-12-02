@@ -346,6 +346,7 @@ void MainWindow::connectSlots()
 
   connect(ui->btnSaveServerConfig, &QPushButton::clicked, this, &MainWindow::saveServerConfig);
   connect(ui->btnConfigureServer, &QPushButton::clicked, this, [this] { showConfigureServer(""); });
+  connect(ui->btnConfigureLayout, &QPushButton::clicked, this, [this] { showConfigureServer(""); });
   connect(ui->lblComputerName, &QLabel::linkActivated, this, &MainWindow::openSettings);
   connect(m_btnFingerprint, &QToolButton::clicked, this, &MainWindow::showMyFingerprint);
 
@@ -386,6 +387,9 @@ void MainWindow::settingsChanged(const QString &key)
 
   if (key == Settings::Core::ScreenName)
     updateScreenName();
+
+  if (key == Settings::Client::PushServerConfig)
+    ui->btnConfigureLayout->setVisible(ui->rbModeClient->isChecked() && Settings::value(key).toBool());
 
   if ((key == Settings::Security::Certificate) || (key == Settings::Security::KeySize) ||
       (key == Settings::Security::TlsEnabled) || (key == Settings::Security::CheckPeers)) {
@@ -547,6 +551,7 @@ void MainWindow::updateModeControls(bool serverMode)
   ui->lblIpAddresses->setVisible(serverMode);
   ui->serverOptions->setVisible(serverMode);
   ui->clientOptions->setVisible(!serverMode);
+  ui->btnConfigureLayout->setVisible(!serverMode && Settings::value(Settings::Client::PushServerConfig).toBool());
   ui->lblNoMode->setVisible(false);
   ui->btnToggleCore->setEnabled(true);
   m_actionStartCore->setEnabled(true);

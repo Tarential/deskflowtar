@@ -49,6 +49,9 @@ public:
   bool onGrabClipboard(ClipboardID);
   void onClipboardChanged(ClipboardID, const IClipboard *);
 
+  //! Send a server config to the server (protocol 1.9+)
+  void sendConfig(const std::string &config);
+
   //@}
 
 protected:

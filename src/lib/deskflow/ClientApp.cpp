@@ -106,6 +106,7 @@ void ClientApp::help()
        << " [--yscroll <delta>]"
        << " [--sync-language]"
        << " [--invert-scroll]"
+       << " [--push-config <pathname>]"
 #ifdef WINAPI_XWINDOWS
        << " [--display <display>]"
 #endif
@@ -119,6 +120,11 @@ void ClientApp::help()
        << "      --sync-language      enable language synchronization.\n"
        << "      --invert-scroll      invert scroll direction on this\n"
        << "                             computer.\n"
+       << "      --push-config <pathname>\n"
+       << "                           push this server configuration file to\n"
+       << "                             the server each time we connect. the\n"
+       << "                             server must name this screen with\n"
+       << "                             --config-from-client.\n"
 #if WINAPI_XWINDOWS
        << "      --display <display>  when in X mode, connect to the X server\n"
        << "                             at <display>.\n"
