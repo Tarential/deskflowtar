@@ -182,6 +182,10 @@ private:
   // synthesize key events.  synthesize auto-repeat events count times.
   void fakeKeys(const Keystrokes &, uint32_t count);
 
+  // synthesize a single keystroke and record in m_fakedKeys whether the
+  // button it injected is now down.
+  void fakeAndTrackKey(const Keystroke &);
+
   // update key state to match changes to modifiers
   void updateModifierKeyState(KeyButton button, const ModifierToKeys &oldModifiers, const ModifierToKeys &newModifiers);
 
@@ -218,6 +222,15 @@ private:
   // server keyboard state.  an entry is 0 if not the key isn't pressed
   // otherwise it's the local KeyButton synthesized for the server key.
   KeyButton m_serverKeys[s_numButtons];
+
+  // every button we have injected as pressed and not yet injected as
+  // released, recorded at the point the keystroke is synthesized, with
+  // the client data used for the press.  this is the ground truth used to
+  // guarantee a release for every press (see fakeAllKeysUp()).  unlike the
+  // other tables it is never reset by updateKeyState(), which runs whenever
+  // the system keyboard map changes and may do so while keys are held.
+  bool m_fakedKeys[s_numButtons];
+  uint32_t m_fakedKeyClientData[s_numButtons];
 
   IEventQueue *m_events;
 

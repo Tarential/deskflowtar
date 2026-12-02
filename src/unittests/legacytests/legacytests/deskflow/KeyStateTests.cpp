@@ -357,6 +357,68 @@ TEST(KeyStateTests, fakeAllKeysUp_keysWereDown_keysAreUp)
   ASSERT_FALSE(actual);
 }
 
+namespace {
+// presses button 105 (e.g. Control_R) the way KeyMap::mapKey would for a modifier
+deskflow::KeyMap::KeyItem s_ctrlKeyItem;
+const deskflow::KeyMap::KeyItem *stubMapCtrlKey(
+    deskflow::KeyMap::Keystrokes &keys, KeyID, int32_t, deskflow::KeyMap::ModifierToKeys &, KeyModifierMask &,
+    KeyModifierMask, bool, const std::string &
+)
+{
+  s_ctrlKeyItem.m_button = 105;
+  s_ctrlKeyItem.m_client = 7;
+  keys.push_back(deskflow::KeyMap::Keystroke(105, true, false, 7));
+  return &s_ctrlKeyItem;
+}
+
+bool isReleaseOf(const deskflow::KeyMap::Keystroke &k, KeyButton button)
+{
+  return k.m_type == deskflow::KeyMap::Keystroke::KeyType::Button && k.m_data.m_button.m_button == button &&
+         !k.m_data.m_button.m_press && k.m_data.m_button.m_client == 7;
+}
+} // namespace
+
+// a keyboard map change (X11 MappingNotify) while a key is held must not make
+// us forget the key, or the server's key-up is dropped and the key sticks.
+TEST(KeyStateTests, fakeKeyUp_afterUpdateKeyState_releasesSameButton)
+{
+  NiceMock<MockKeyMap> keyMap;
+  MockEventQueue eventQueue;
+  KeyStateImpl keyState(eventQueue, keyMap);
+  ON_CALL(keyMap, mapKey(_, _, _, _, _, _, _, _)).WillByDefault(Invoke(stubMapCtrlKey));
+  keyState.fakeKeyDown(kKeyControl_R, 0, 0x69, "en");
+
+  keyState.updateKeyState();
+
+  std::vector<deskflow::KeyMap::Keystroke> faked;
+  ON_CALL(keyState, fakeKey(_)).WillByDefault(Invoke([&faked](const auto &k) { faked.push_back(k); }));
+  ASSERT_TRUE(keyState.fakeKeyUp(0x69));
+  ASSERT_EQ(1, faked.size());
+  ASSERT_TRUE(isReleaseOf(faked[0], 105));
+}
+
+TEST(KeyStateTests, fakeAllKeysUp_afterUpdateKeyState_releasesInjectedButton)
+{
+  NiceMock<MockKeyMap> keyMap;
+  MockEventQueue eventQueue;
+  KeyStateImpl keyState(eventQueue, keyMap);
+  ON_CALL(keyMap, mapKey(_, _, _, _, _, _, _, _)).WillByDefault(Invoke(stubMapCtrlKey));
+  keyState.fakeKeyDown(kKeyControl_R, 0, 0x69, "en");
+
+  keyState.updateKeyState();
+
+  std::vector<deskflow::KeyMap::Keystroke> faked;
+  ON_CALL(keyState, fakeKey(_)).WillByDefault(Invoke([&faked](const auto &k) { faked.push_back(k); }));
+  keyState.fakeAllKeysUp();
+  ASSERT_EQ(1, faked.size());
+  ASSERT_TRUE(isReleaseOf(faked[0], 105));
+
+  // nothing left to release
+  faked.clear();
+  keyState.fakeAllKeysUp();
+  ASSERT_TRUE(faked.empty());
+}
+
 TEST(KeyStateTests, isKeyDown_keyDown_returnsTrue)
 {
   NiceMock<MockKeyMap> keyMap;
