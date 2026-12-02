@@ -422,11 +422,11 @@ int SecureSocket::secureAccept(int socket)
   checkResult(r, retry);
 
   if (isFatal()) {
-    // tell user and sleep so the socket isn't hammered.
+    // Don't sleep here: this runs on the socket multiplexer thread, so sleeping would
+    // stall every other connection. The peer's own reconnect delay limits retries.
     LOG_ERR("failed to accept secure socket");
     LOG_WARN("client connection may not be secure");
     m_secureReady = false;
-    Arch::sleep(1);
     retry = 0;
     return -1; // Failed, error out
   }
