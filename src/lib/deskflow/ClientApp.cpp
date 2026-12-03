@@ -17,6 +17,7 @@
 #include "common/ExitCodes.h"
 #include "deskflow/ArgParser.h"
 #include "deskflow/ClientArgs.h"
+#include "deskflow/SystemdWatchdog.h"
 #include "deskflow/ProtocolTypes.h"
 #include "deskflow/Screen.h"
 #include "deskflow/ScreenException.h"
@@ -382,6 +383,9 @@ int ClientApp::mainLoop()
 
   // start client, etc
   appUtil().startNode();
+
+  // restart by systemd if the main loop ever hangs (no-op unless run as a watchdog service)
+  deskflow::SystemdWatchdog watchdog(getEvents());
 
   // run event loop.  if startClient() failed we're supposed to retry
   // later.  the timer installed by startClient() will take care of

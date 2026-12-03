@@ -135,6 +135,51 @@ the screen name and server address:
 ```
 
 Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.deskflow.client.plist`.
+
+### Running the core as a systemd service with a watchdog
+
+On Linux, `deskflow-core` supports the systemd service watchdog. When a unit sets `WatchdogSec=`,
+the core's main loop checks in with systemd regularly. If the core hangs (for example a deadlock),
+the check-ins stop and systemd restarts it. `Restart=always` can't catch that alone, because a
+hung process never exits. Without `WatchdogSec=` this does nothing.
+
+A user service for a client that always runs, including at boot when lingering is enabled
+(`loginctl enable-linger`):
+
+```ini
+# ~/.config/systemd/user/deskflow-client.service
+[Unit]
+Description=Deskflow client
+Wants=network-online.target
+After=network-online.target graphical-session.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=%h/.local/opt/deskflowtar/bin/deskflow-core client -f --name layoutpc --enable-crypto --push-config %h/deskflow-layout.conf gamingpc.local
+Environment=DISPLAY=:0
+Restart=always
+RestartSec=3
+WatchdogSec=20
+NotifyAccess=main
+
+[Install]
+WantedBy=default.target
+```
+
+Install a stable copy first, so rebuilding doesn't swap the binary out from under the service,
+then enable the service:
+
+```sh
+cmake --install build --prefix ~/.local/opt/deskflowtar
+systemctl --user daemon-reload
+systemctl --user enable --now deskflow-client.service
+journalctl --user -u deskflow-client.service -f   # logs
+```
+
+After installing a new build, restart the service with
+`systemctl --user restart deskflow-client.service`. The same approach works for the server: use
+`deskflow-core server ...` in `ExecStart=`.
 Add `--enable-crypto` if the server uses TLS. Then allow `deskflow-core` under Privacy & Security →
 Accessibility and Local Network.
 

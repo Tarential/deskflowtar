@@ -18,6 +18,7 @@
 #include "deskflow/Screen.h"
 #include "deskflow/ScreenException.h"
 #include "deskflow/ServerArgs.h"
+#include "deskflow/SystemdWatchdog.h"
 #include "net/SocketException.h"
 #include "net/SocketMultiplexer.h"
 #include "net/TCPSocketFactory.h"
@@ -665,6 +666,9 @@ int ServerApp::mainLoop()
 
   // start server, etc
   appUtil().startNode();
+
+  // restart by systemd if the main loop ever hangs (no-op unless run as a watchdog service)
+  deskflow::SystemdWatchdog watchdog(getEvents());
 
   // handle hangup signal by reloading the server's configuration
   ARCH->setSignalHandler(Arch::ThreadSignal::Hangup, &reloadSignalHandler, nullptr);

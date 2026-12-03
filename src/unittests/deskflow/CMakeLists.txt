@@ -81,3 +81,11 @@ if(UNIX AND NOT APPLE)
   )
 endif()
 
+
+create_test(
+  NAME SystemdWatchdogTests
+  DEPENDS app
+  LIBS arch base ${extra_libs}
+  SOURCE SystemdWatchdogTests.cpp
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/deskflow"
+)
