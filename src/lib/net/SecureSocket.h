@@ -86,6 +86,9 @@ private:
 
   void handleTCPConnected(const Event &event);
 
+  // job that waits for whichever direction the in-progress handshake needs
+  ISocketMultiplexerJob *newHandshakeJob(ISocketMultiplexerJob *(SecureSocket::*method)(ISocketMultiplexerJob *, bool, bool, bool));
+
 private:
   // all accesses to m_ssl must be protected by this mutex. The only function that is called
   // from outside SocketMultiplexer thread is close(), so we mostly care about things accessed
@@ -95,5 +98,12 @@ private:
   std::unique_ptr<Ssl> m_ssl;
   bool m_secureReady = false;
   bool m_fatal = false;
+
+  // handshake progress for this socket.  never sleep in the handshake: it runs on the
+  // socket multiplexer thread, which services every connection, so blocking here would
+  // stall input to all connected clients whenever any new connection is negotiating.
+  int m_acceptRetry = 0;
+  int m_connectRetry = 0;
+  bool m_handshakeWantsWrite = false;
   SecurityLevel m_securityLevel = SecurityLevel::Encrypted;
 };

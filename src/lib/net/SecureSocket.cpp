@@ -34,8 +34,6 @@
 //
 static const std::size_t s_maxInputBufferSize = 1024 * 1024;
 
-static const float s_retryDelay = 0.01f;
-
 struct Ssl
 {
   SSL_CTX *m_context = nullptr;
@@ -229,7 +227,7 @@ int SecureSocket::secureRead(void *buffer, int size, int &read)
     LOG_DEBUG2("reading secure socket");
     read = SSL_read(m_ssl->m_ssl, buffer, size);
 
-    static int retry;
+    int retry = 0;
 
     // Check result will cleanup the connection in the case of a fatal
     checkResult(read, retry);
@@ -257,7 +255,7 @@ int SecureSocket::secureWrite(const void *buffer, int size, int &wrote)
 
     wrote = SSL_write(m_ssl->m_ssl, buffer, size);
 
-    static int retry;
+    int retry = 0;
 
     // Check result will cleanup the connection in the case of a fatal
     checkResult(wrote, retry);
@@ -417,16 +415,16 @@ int SecureSocket::secureAccept(int socket)
   LOG_DEBUG2("accepting secure socket");
   int r = SSL_accept(m_ssl->m_ssl);
 
-  static int retry;
+  int &retry = m_acceptRetry;
 
   checkResult(r, retry);
 
   if (isFatal()) {
-    // tell user and sleep so the socket isn't hammered.
+    // don't sleep here (see m_acceptRetry); a client that keeps failing costs one
+    // handshake per attempt and never delays other connections.
     LOG_ERR("failed to accept secure socket");
     LOG_WARN("client connection may not be secure");
     m_secureReady = false;
-    Arch::sleep(1);
     retry = 0;
     return -1; // Failed, error out
   }
@@ -434,7 +432,6 @@ int SecureSocket::secureAccept(int socket)
   // If not fatal and no retry, state is good
   if (retry == 0) {
     if (m_securityLevel == SecurityLevel::PeerAuth && !verifyCertFingerprint(Settings::tlsTrustedClientsDb())) {
-      retry = 0;
       disconnect();
       return -1; // Fail
     }
@@ -449,7 +446,6 @@ int SecureSocket::secureAccept(int socket)
   if (retry > 0) {
     LOG_DEBUG2("retry accepting secure socket");
     m_secureReady = false;
-    Arch::sleep(s_retryDelay);
     return 0;
   }
 
@@ -483,7 +479,7 @@ int SecureSocket::secureConnect(int socket)
   // we'll probably need to find a way of securely transferring the cert.
   int r = SSL_connect(m_ssl->m_ssl);
 
-  static int retry;
+  int &retry = m_connectRetry;
 
   checkResult(r, retry);
 
@@ -497,7 +493,6 @@ int SecureSocket::secureConnect(int socket)
   if (retry > 0) {
     LOG_DEBUG2("retry connect secure socket");
     m_secureReady = false;
-    Arch::sleep(s_retryDelay);
     return 0;
   }
 
@@ -558,6 +553,7 @@ void SecureSocket::checkResult(int status, int &retry)
     break;
 
   case SSL_ERROR_WANT_READ:
+    m_handshakeWantsWrite = false;
     retry++;
     LOG_DEBUG2("want to read, error=%d, attempt=%d", errorCode, retry);
     break;
@@ -567,6 +563,7 @@ void SecureSocket::checkResult(int status, int &retry)
     // select action actually triggers on a write. This isn't necessary for
     // m_readable because the socket logic is always readable
     setWritable(true);
+    m_handshakeWantsWrite = true;
     retry++;
     LOG_DEBUG2("want to write, error=%d, attempt=%d", errorCode, retry);
     break;
@@ -687,8 +684,17 @@ ISocketMultiplexerJob *SecureSocket::serviceConnect(ISocketMultiplexerJob *job, 
   }
 
   // Retry case
+  return newHandshakeJob(&SecureSocket::serviceConnect);
+}
+
+ISocketMultiplexerJob *SecureSocket::newHandshakeJob(
+    ISocketMultiplexerJob *(SecureSocket::*method)(ISocketMultiplexerJob *, bool, bool, bool)
+)
+{
+  // poll only for what the handshake is waiting on.  polling for writable while
+  // waiting to read would fire continuously (sockets are nearly always writable).
   return new TSocketMultiplexerMethodJob<SecureSocket>(
-      this, &SecureSocket::serviceConnect, getSocket(), isReadable(), isWritable()
+      this, method, getSocket(), !m_handshakeWantsWrite, m_handshakeWantsWrite
   );
 }
 
@@ -714,9 +720,7 @@ ISocketMultiplexerJob *SecureSocket::serviceAccept(ISocketMultiplexerJob *job, b
   }
 
   // Retry case
-  return new TSocketMultiplexerMethodJob<SecureSocket>(
-      this, &SecureSocket::serviceAccept, getSocket(), isReadable(), isWritable()
-  );
+  return newHandshakeJob(&SecureSocket::serviceAccept);
 }
 
 void SecureSocket::handleTCPConnected(const Event &)
