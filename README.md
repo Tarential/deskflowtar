@@ -183,6 +183,44 @@ After installing a new build, restart the service with
 Add `--enable-crypto` if the server uses TLS. Then allow `deskflow-core` under Privacy & Security →
 Accessibility and Local Network.
 
+**Keeping Accessibility across rebuilds.** By default the installed app is signed ad-hoc. macOS
+ties privacy grants (Accessibility, Input Monitoring) to an ad-hoc binary's exact hash, so every
+rebuild silently loses them, even though System Settings still shows the switch on. Sign with a
+stable identity instead. A self-signed code-signing certificate in a dedicated keychain is enough:
+
+```sh
+cat > cs.cnf <<'EOF'
+[req]
+distinguished_name=dn
+x509_extensions=ext
+prompt=no
+[dn]
+CN=Deskflow Local Signing
+[ext]
+basicConstraints=critical,CA:false
+keyUsage=critical,digitalSignature
+extendedKeyUsage=critical,codeSigning
+EOF
+openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -config cs.cnf -keyout key.pem -out cert.pem
+openssl pkcs12 -export -legacy -inkey key.pem -in cert.pem -name "Deskflow Local Signing" \
+  -passout pass:tmp -out cs.p12
+KC=~/Library/Keychains/deskflow-signing.keychain-db
+security create-keychain -p "" $KC
+security set-keychain-settings $KC          # don't auto-lock
+security import cs.p12 -k $KC -P tmp -T /usr/bin/codesign
+security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "" $KC
+rm key.pem cs.p12
+
+cmake -Bbuild -DMACOS_CODESIGN_IDENTITY="Deskflow Local Signing" -DMACOS_CODESIGN_KEYCHAIN=$KC
+```
+
+`cmake --install` then signs the app, and signs `deskflow-core` under the app's identifier, so a
+launchd-run client matches the app's Accessibility entry. If you switch from ad-hoc signing,
+clear the old entry once with `tccutil reset Accessibility org.deskflow.deskflow` and allow
+Deskflow again. A dedicated keychain is used because `codesign` can't unlock the login keychain
+from a non-interactive build (`errSecInternalComponent`). Set
+`MACOS_CODESIGN_KEYCHAIN_PASSWORD` if you give that keychain a password.
+
 ### Raw Input mouse capture on Windows servers
 
 Upstream, a Windows server measures motion while the cursor is on a client screen by moving the

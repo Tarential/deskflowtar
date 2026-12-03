@@ -11,12 +11,17 @@ install(CODE "execute_process(COMMAND
   -timestamp -codesign=-
 )")
 
-# Bundle whatever macdeployqt missed (see the script for why)
+# Bundle whatever macdeployqt missed and sign (see the script for why)
+set(MACOS_CODESIGN_IDENTITY "-" CACHE STRING
+  "codesign identity for the installed app; \"-\" is ad-hoc, which loses privacy grants on every rebuild")
+set(MACOS_CODESIGN_KEYCHAIN "" CACHE FILEPATH "keychain holding MACOS_CODESIGN_IDENTITY (optional)")
 set(QT_LIB_DIR "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBS}")
 install(CODE "execute_process(COMMAND
   \"${MY_DIR}/bundle-deps.sh\"
   \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_PROJECT_PROPER_NAME}.app\"
   \"${QT_LIB_DIR}\"
+  \"${MACOS_CODESIGN_IDENTITY}\"
+  \"${MACOS_CODESIGN_KEYCHAIN}\"
   COMMAND_ERROR_IS_FATAL ANY
 )")
 
