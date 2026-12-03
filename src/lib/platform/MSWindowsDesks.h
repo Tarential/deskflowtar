@@ -90,6 +90,15 @@ public:
   */
   void leave(HKL keyLayout);
 
+  //! Stop reading raw mouse input
+  /*!
+  Unregisters raw mouse input and releases the cursor clip, without
+  entering the desk.  Call before warping the cursor onto this screen:
+  the server warps before it enters, and the clip would otherwise pin the
+  warp to the centre of the screen.
+  */
+  void stopRawInput();
+
   //! Notify of options changes
   /*!
   Resets all options to their default values.

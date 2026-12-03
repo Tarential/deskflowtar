@@ -518,6 +518,18 @@ uint32_t MSWindowsScreen::activeSides()
 
 void MSWindowsScreen::warpCursor(int32_t x, int32_t y)
 {
+  // the server warps to the entry point before calling enter(), while raw
+  // input still has the cursor clipped to the centre.  release it first or
+  // the warp lands on the centre.
+  if (m_isPrimary && !m_isOnScreen) {
+    m_desks->stopRawInput();
+  }
+
+  warpCursorAndFlush(x, y);
+}
+
+void MSWindowsScreen::warpCursorAndFlush(int32_t x, int32_t y)
+{
   // warp mouse
   warpCursorNoFlush(x, y);
 
@@ -1347,8 +1359,10 @@ bool MSWindowsScreen::onDisplayChange()
   if (xOld != m_x || yOld != m_y || wOld != m_w || hOld != m_h) {
     if (m_isPrimary) {
       if (!m_isOnScreen) {
+        // still on a client screen: re-centre without stopping raw input.
+        // the desk thread moves its clip to the new centre on the next motion.
         LOG_DEBUG1("centering cursor on display change: %+d, %+d", m_xCenter, m_yCenter);
-        warpCursor(m_xCenter, m_yCenter);
+        warpCursorAndFlush(m_xCenter, m_yCenter);
       }
 
       // tell hook about resize if on screen

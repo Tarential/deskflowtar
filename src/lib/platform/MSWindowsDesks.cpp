@@ -75,6 +75,8 @@
 #define DESKFLOW_MSG_FAKE_REL_MOVE DESKFLOW_HOOK_LAST_MSG + 11
 // enable; <unused>
 #define DESKFLOW_MSG_FAKE_INPUT DESKFLOW_HOOK_LAST_MSG + 12
+// <unused>; <unused>
+#define DESKFLOW_MSG_STOP_RAW_INPUT DESKFLOW_HOOK_LAST_MSG + 13
 
 static void send_keyboard_input(WORD wVk, WORD wScan, DWORD dwFlags)
 {
@@ -171,6 +173,11 @@ void MSWindowsDesks::enter()
 void MSWindowsDesks::leave(HKL keyLayout)
 {
   sendMessage(DESKFLOW_MSG_LEAVE, (WPARAM)keyLayout, 0);
+}
+
+void MSWindowsDesks::stopRawInput()
+{
+  sendMessage(DESKFLOW_MSG_STOP_RAW_INPUT, 0, 0);
 }
 
 void MSWindowsDesks::resetOptions()
@@ -457,7 +464,11 @@ void MSWindowsDesks::deskReadRawInput(Desk *desk, HRAWINPUT input)
       if (raw->header.dwType == RIM_TYPEMOUSE) {
         addRawMouse(raw->data.mouse, dx, dy, last);
       }
-      raw = NEXTRAWINPUTBLOCK(raw);
+      // same as NEXTRAWINPUTBLOCK, which needs a QWORD type the SDK doesn't
+      // always declare: step to the next block, aligned to 8 bytes
+      raw = reinterpret_cast<PRAWINPUT>(
+          (reinterpret_cast<ULONG_PTR>(raw) + raw->header.dwSize + sizeof(UINT64) - 1) & ~(sizeof(UINT64) - 1)
+      );
     }
   }
 
@@ -908,6 +919,12 @@ void MSWindowsDesks::deskThread(void *vdesk)
 
     case DESKFLOW_MSG_FAKE_REL_MOVE:
       deskMouseRelativeMove(static_cast<int32_t>(msg.wParam), static_cast<int32_t>(msg.lParam));
+      break;
+
+    case DESKFLOW_MSG_STOP_RAW_INPUT:
+      if (m_isPrimary) {
+        deskStopRawInput(desk);
+      }
       break;
 
     case DESKFLOW_MSG_FAKE_WHEEL:

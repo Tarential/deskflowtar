@@ -196,6 +196,7 @@ void ArgParserTests::server_unexpectedParam()
 void ArgParserTests::server_setConfigProvider()
 {
   deskflow::ServerArgs serverArgs;
+  serverArgs.m_daemon = false; // windows rejects the daemon default
   const int argc = 3;
   std::array<const char *, argc> kCmd = {"stub", "--config-from-client", "tvcomp"};
 
@@ -207,6 +208,7 @@ void ArgParserTests::server_setConfigProvider()
 void ArgParserTests::server_rawMouseDefaults()
 {
   deskflow::ServerArgs serverArgs;
+  serverArgs.m_daemon = false; // windows rejects the daemon default
   const int argc = 1;
   std::array<const char *, argc> kCmd = {"stub"};
 
@@ -219,6 +221,7 @@ void ArgParserTests::server_rawMouseDefaults()
 void ArgParserTests::server_noRawInput()
 {
   deskflow::ServerArgs serverArgs;
+  serverArgs.m_daemon = false; // windows rejects the daemon default
   const int argc = 2;
   std::array<const char *, argc> kCmd = {"stub", "--no-raw-input"};
 
@@ -230,6 +233,7 @@ void ArgParserTests::server_noRawInput()
 void ArgParserTests::server_pointerSpeed()
 {
   deskflow::ServerArgs serverArgs;
+  serverArgs.m_daemon = false; // windows rejects the daemon default
   const int argc = 3;
   std::array<const char *, argc> kCmd = {"stub", "--pointer-speed", "0.75"};
 
@@ -242,6 +246,7 @@ void ArgParserTests::server_pointerSpeedInvalid()
 {
   for (const char *bad : {"0", "-1", "fast", "1.5x", "nan", "inf"}) {
     deskflow::ServerArgs serverArgs;
+    serverArgs.m_daemon = false; // windows rejects the daemon default
     const int argc = 3;
     std::array<const char *, argc> kCmd = {"stub", "--pointer-speed", bad};
     QVERIFY2(!m_parser.parseServerArgs(serverArgs, argc, kCmd.data()), bad);
