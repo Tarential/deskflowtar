@@ -89,6 +89,8 @@ public:
     inline static const auto ConfigVisible = QStringLiteral("server/configVisible");
     inline static const auto ExternalConfig = QStringLiteral("server/externalConfig");
     inline static const auto ExternalConfigFile = QStringLiteral("server/externalConfigFile");
+    inline static const auto PointerSpeed = QStringLiteral("server/pointerSpeed");
+    inline static const auto RawMouseInput = QStringLiteral("server/rawMouseInput");
   };
 
   // Enums types used in settings
@@ -197,6 +199,8 @@ private:
     , Settings::Server::ConfigVisible
     , Settings::Server::ExternalConfig
     , Settings::Server::ExternalConfigFile
+    , Settings::Server::PointerSpeed
+    , Settings::Server::RawMouseInput
   };
   // clang-format on
 };

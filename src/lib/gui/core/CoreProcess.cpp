@@ -521,6 +521,15 @@ bool CoreProcess::addServerArgs(QStringList &args, QString &app)
     args << "--config-from-client" << provider;
   }
 
+#ifdef Q_OS_WIN
+  if (!Settings::value(Settings::Server::RawMouseInput).toBool()) {
+    args << "--no-raw-input";
+  }
+  if (const auto speed = Settings::value(Settings::Server::PointerSpeed).toDouble(); speed > 0.0 && speed != 1.0) {
+    args << "--pointer-speed" << QString::number(speed, 'g', 6);
+  }
+#endif
+
   // bizarrely, the tls cert path arg was being given to the core client.
   // since it's not clear why (it is only needed for the server), this has now
   // been moved to server args.

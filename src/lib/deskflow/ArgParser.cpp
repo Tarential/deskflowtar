@@ -18,6 +18,9 @@
 
 #include <QFileInfo>
 
+#include <cmath>
+#include <cstdlib>
+
 deskflow::ArgsBase *ArgParser::m_argsBase = nullptr;
 
 ArgParser::ArgParser(App *app) : m_app(app)
@@ -41,6 +44,17 @@ bool ArgParser::parseServerArgs(deskflow::ServerArgs &args, int argc, const char
       args.m_chkPeerCert = false;
     } else if (isArg(i, argc, argv, nullptr, "--config-from-client", 1)) {
       args.m_configProvider = argv[++i];
+    } else if (isArg(i, argc, argv, nullptr, "--no-raw-input")) {
+      args.m_rawMouseInput = false;
+    } else if (isArg(i, argc, argv, nullptr, "--pointer-speed", 1)) {
+      const char *value = argv[++i];
+      char *end = nullptr;
+      const double speed = std::strtod(value, &end);
+      if (end == value || *end != '\0' || !std::isfinite(speed) || speed <= 0.0) {
+        LOG_CRIT("%s: invalid pointer speed `%s'" BYE, args.m_pname, value, args.m_pname);
+        return false;
+      }
+      args.m_pointerSpeed = speed;
     } else {
       LOG_CRIT("%s: unrecognized option `%s'" BYE, args.m_pname, argv[i], args.m_pname);
       return false;

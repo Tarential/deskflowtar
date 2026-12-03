@@ -89,3 +89,11 @@ create_test(
   SOURCE SystemdWatchdogTests.cpp
   WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/deskflow"
 )
+
+create_test(
+  NAME RelativeMotionScalerTests
+  DEPENDS app
+  LIBS arch base ${extra_libs}
+  SOURCE RelativeMotionScalerTests.cpp
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/deskflow"
+)

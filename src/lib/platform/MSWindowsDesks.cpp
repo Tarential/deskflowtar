@@ -304,6 +304,209 @@ void MSWindowsDesks::fakeMouseWheel(int32_t xDelta, int32_t yDelta) const
   sendMessage(DESKFLOW_MSG_FAKE_WHEEL, xDelta, yDelta);
 }
 
+void MSWindowsDesks::setRawMouse(bool enabled, double pointerSpeed)
+{
+  m_rawMouse = enabled && m_isPrimary && !m_noHooks;
+  std::scoped_lock lock(m_rawMutex);
+  m_rawScaler.setMultiplier(pointerSpeed);
+  m_rawScaler.reset();
+  if (m_rawMouse) {
+    LOG_INFO("raw mouse input enabled, pointer speed %.2fx", m_rawScaler.multiplier());
+  }
+}
+
+bool MSWindowsDesks::takeRawMotion(int32_t &dx, int32_t &dy)
+{
+  // clear the flag before taking so motion added after this point posts again
+  m_rawMotionPosted = false;
+  std::scoped_lock lock(m_rawMutex);
+  dx = 0;
+  dy = 0;
+  if (!m_rawScaler.hasPending()) {
+    return false;
+  }
+  m_rawScaler.take(dx, dy);
+  return dx != 0 || dy != 0;
+}
+
+void MSWindowsDesks::resetRawMotion()
+{
+  std::scoped_lock lock(m_rawMutex);
+  m_rawScaler.reset();
+}
+
+void MSWindowsDesks::deskClipCursor(Desk *desk, bool clip)
+{
+  if (clip) {
+    // a one pixel clip at the centre.  the hook already swallows motion so the
+    // cursor shouldn't move, but this also stops anything else moving it.
+    const RECT rect{m_xCenter, m_yCenter, m_xCenter + 1, m_yCenter + 1};
+    if (ClipCursor(&rect)) {
+      desk->m_clipped = true;
+    } else {
+      LOG_DEBUG("failed to clip cursor: %d", GetLastError());
+    }
+    desk->m_lastClipCheck = GetTickCount64();
+  } else if (desk->m_clipped) {
+    ClipCursor(nullptr);
+    desk->m_clipped = false;
+  }
+}
+
+void MSWindowsDesks::deskStartRawInput(Desk *desk)
+{
+  resetRawMotion();
+  desk->m_rawAbsolute = false;
+
+  if (!m_rawMouse || !desk->m_lowLevel || desk->m_window == nullptr) {
+    return;
+  }
+
+  // RIDEV_INPUTSINK: deliver motion even though our window isn't focused.
+  // a process gets one target window per device type, so this replaces any
+  // registration made by another desk's thread.
+  RAWINPUTDEVICE device{};
+  device.usUsagePage = 0x01; // generic desktop
+  device.usUsage = 0x02;     // mouse
+  device.dwFlags = RIDEV_INPUTSINK;
+  device.hwndTarget = desk->m_window;
+  if (!RegisterRawInputDevices(&device, 1, sizeof(device))) {
+    LOG_WARN(
+        "failed to register raw mouse input on desk %s: %d, centring cursor instead", desk->m_name.c_str(),
+        GetLastError()
+    );
+    return;
+  }
+
+  LOG_DEBUG("raw mouse input registered on desk %s", desk->m_name.c_str());
+  desk->m_rawRegistered = true;
+  MSWindowsHook::setRawMotion(true);
+  deskClipCursor(desk, true);
+}
+
+void MSWindowsDesks::deskStopRawInput(Desk *desk)
+{
+  MSWindowsHook::setRawMotion(false);
+  deskClipCursor(desk, false);
+
+  if (desk->m_rawRegistered) {
+    RAWINPUTDEVICE device{};
+    device.usUsagePage = 0x01;
+    device.usUsage = 0x02;
+    device.dwFlags = RIDEV_REMOVE;
+    device.hwndTarget = nullptr;
+    if (!RegisterRawInputDevices(&device, 1, sizeof(device))) {
+      LOG_DEBUG("failed to unregister raw mouse input on desk %s: %d", desk->m_name.c_str(), GetLastError());
+    }
+    desk->m_rawRegistered = false;
+    LOG_DEBUG("raw mouse input unregistered on desk %s", desk->m_name.c_str());
+  }
+
+  desk->m_rawAbsolute = false;
+  resetRawMotion();
+}
+
+namespace {
+
+enum class RawMotionKind
+{
+  None,
+  Relative,
+  Absolute
+};
+
+void addRawMouse(const RAWMOUSE &mouse, int64_t &dx, int64_t &dy, RawMotionKind &last)
+{
+  if ((mouse.usFlags & MOUSE_MOVE_ABSOLUTE) != 0) {
+    // tablets, remote desktop and some VMs: coordinates, not deltas
+    last = RawMotionKind::Absolute;
+  } else if (mouse.lLastX != 0 || mouse.lLastY != 0) {
+    dx += mouse.lLastX;
+    dy += mouse.lLastY;
+    last = RawMotionKind::Relative;
+  }
+}
+
+} // namespace
+
+void MSWindowsDesks::deskReadRawInput(Desk *desk, HRAWINPUT input)
+{
+  int64_t dx = 0;
+  int64_t dy = 0;
+  auto last = RawMotionKind::None;
+
+  // the report for the WM_INPUT being handled has already left the buffer
+  RAWINPUT current;
+  UINT size = sizeof(current);
+  if (GetRawInputData(input, RID_INPUT, &current, &size, sizeof(RAWINPUTHEADER)) != static_cast<UINT>(-1) &&
+      current.header.dwType == RIM_TYPEMOUSE) {
+    addRawMouse(current.data.mouse, dx, dy, last);
+  }
+
+  // then drain everything else that has queued up, in batches, so a high
+  // polling rate mouse costs one wakeup per batch rather than one per report
+  alignas(8) BYTE buffer[64 * sizeof(RAWINPUT)];
+  for (;;) {
+    UINT bytes = sizeof(buffer);
+    const UINT count = GetRawInputBuffer(reinterpret_cast<PRAWINPUT>(buffer), &bytes, sizeof(RAWINPUTHEADER));
+    if (count == 0 || count == static_cast<UINT>(-1)) {
+      break;
+    }
+    auto *raw = reinterpret_cast<PRAWINPUT>(buffer);
+    for (UINT i = 0; i < count; ++i) {
+      if (raw->header.dwType == RIM_TYPEMOUSE) {
+        addRawMouse(raw->data.mouse, dx, dy, last);
+      }
+      raw = NEXTRAWINPUTBLOCK(raw);
+    }
+  }
+
+  if (last == RawMotionKind::Absolute && !desk->m_rawAbsolute) {
+    // let the hook report motion and re-centre the cursor, as without raw input
+    LOG_DEBUG("absolute pointer motion, centring cursor instead of raw input");
+    desk->m_rawAbsolute = true;
+    MSWindowsHook::setRawMotion(false);
+    deskClipCursor(desk, false);
+    resetRawMotion();
+    return;
+  }
+
+  if (last == RawMotionKind::Relative && desk->m_rawAbsolute) {
+    // back to a relative mouse.  the hook may already have reported this
+    // batch, so drop it rather than send it twice.
+    LOG_DEBUG("relative mouse motion, using raw input again");
+    desk->m_rawAbsolute = false;
+    MSWindowsHook::setRawMotion(true);
+    deskClipCursor(desk, true);
+    return;
+  }
+
+  if (desk->m_rawAbsolute) {
+    return;
+  }
+
+  if (dx != 0 || dy != 0) {
+    {
+      std::scoped_lock lock(m_rawMutex);
+      m_rawScaler.add(dx, dy);
+    }
+    if (!m_rawMotionPosted.exchange(true)) {
+      PostThreadMessage(m_threadID, DESKFLOW_MSG_RAW_MOTION, 0, 0);
+    }
+  }
+
+  // games and focus changes can drop or replace the clip, and the centre moves
+  // when displays change; check now and then and put it back
+  if (const ULONGLONG now = GetTickCount64(); now - desk->m_lastClipCheck >= 250) {
+    desk->m_lastClipCheck = now;
+    RECT clip;
+    const RECT wanted{m_xCenter, m_yCenter, m_xCenter + 1, m_yCenter + 1};
+    if (!GetClipCursor(&clip) || !EqualRect(&clip, &wanted)) {
+      deskClipCursor(desk, true);
+    }
+  }
+}
+
 void MSWindowsDesks::sendMessage(UINT msg, WPARAM wParam, LPARAM lParam) const
 {
   if (m_activeDesk != nullptr && m_activeDesk->m_window != nullptr) {
@@ -489,6 +692,10 @@ void setCursorVisibility(bool visible)
 
 void MSWindowsDesks::deskEnter(Desk *desk)
 {
+  if (m_isPrimary) {
+    deskStopRawInput(desk);
+  }
+
   if (!m_isPrimary) {
     ReleaseCapture();
   }
@@ -571,6 +778,9 @@ void MSWindowsDesks::deskLeave(Desk *desk, HKL keyLayout)
         AttachThreadInput(thatThread, thisThread, FALSE);
       }
     }
+
+    // read off-screen motion from raw input rather than the hook
+    deskStartRawInput(desk);
   } else {
     // move hider window under the cursor center, raise, and show it
     SetWindowPos(desk->m_window, HWND_TOP, m_xCenter, m_yCenter, 1, 1, SWP_NOACTIVATE | SWP_SHOWWINDOW);
@@ -629,6 +839,15 @@ void MSWindowsDesks::deskThread(void *vdesk)
     switch (msg.message) {
     default:
       TranslateMessage(&msg);
+      DispatchMessage(&msg);
+      continue;
+
+    case WM_INPUT:
+      if (desk->m_rawRegistered && !m_isOnScreen) {
+        deskReadRawInput(desk, reinterpret_cast<HRAWINPUT>(msg.lParam));
+      }
+      // DefWindowProc frees the input handle.  not a desk request, so
+      // don't signal m_deskReady below.
       DispatchMessage(&msg);
       continue;
 

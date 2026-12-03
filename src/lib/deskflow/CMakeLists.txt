@@ -117,6 +117,8 @@ add_library(${lib_name} STATIC ${PLATFORM_CODE}
   ProtocolTypes.h
   ProtocolUtil.cpp
   ProtocolUtil.h
+  RelativeMotionScaler.cpp
+  RelativeMotionScaler.h
   Screen.cpp
   Screen.h
   ScreenException.cpp

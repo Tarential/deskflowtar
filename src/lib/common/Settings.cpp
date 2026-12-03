@@ -81,7 +81,7 @@ QVariant Settings::defaultValue(const QString &key)
 
   if ((key == Gui::CloseToTray) || (key == Gui::LogExpanded) || (key == Gui::SymbolicTrayIcon) ||
       (key == Gui::CloseReminder) || (key == Security::TlsEnabled) || (key == Security::CheckPeers) ||
-      (key == Client::LanguageSync)) {
+      (key == Client::LanguageSync) || (key == Server::RawMouseInput)) {
     return true;
   }
 
@@ -120,6 +120,9 @@ QVariant Settings::defaultValue(const QString &key)
 
   if (key == Core::Port)
     return 24800;
+
+  if (key == Server::PointerSpeed)
+    return 1.0;
 
   if (key == Core::ProcessMode) {
     if (Settings::isNativeMode())

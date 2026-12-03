@@ -183,6 +183,42 @@ After installing a new build, restart the service with
 Add `--enable-crypto` if the server uses TLS. Then allow `deskflow-core` under Privacy & Security →
 Accessibility and Local Network.
 
+### Raw Input mouse capture on Windows servers
+
+Upstream, a Windows server measures motion while the cursor is on a client screen by moving the
+cursor back to the centre of the screen after every mouse report and measuring how far it got.
+With a 4–8 kHz gaming mouse that is thousands of `SetCursorPos` calls a second, and the distances
+are measured after Windows pointer acceleration.
+
+In this fork the Windows server reads that motion from Raw Input instead:
+
+- While the cursor is on a client screen, the server registers for raw mouse input on its
+  hidden window for the active desktop. It follows desktop switches the same way the input hooks
+  do, including the login and UAC secure desktops. When the cursor comes back, it unregisters.
+- Reports are read in batches (`GetRawInputBuffer`) and added up into one motion event, so no
+  movement is lost and the server does far less work per report. The counts are unaccelerated.
+- The cursor is held still with a one pixel `ClipCursor` at the centre of the screen. The mouse
+  hook still swallows local motion but does nothing else. The clip is released when the cursor
+  comes back, on desktop switches (screen lock, UAC) and when the server stops.
+- Absolute pointing devices (tablets, remote desktop, some VMs) don't report relative motion, so
+  for those the server falls back to the old re-centring method automatically.
+- Buttons, wheel and keyboard use the same paths as before. The network protocol is unchanged:
+  clients get the same pixel motion messages.
+
+Two server settings, under Settings → Server mode in the GUI (Windows only):
+
+- **Use Raw Input for mouse motion on client screens**: on by default. Turn it off to get the old
+  behaviour (`--no-raw-input`).
+- **Pointer speed on client screens**: multiplier for raw motion, default 1.0
+  (`--pointer-speed <multiplier>`). At 1.0 one mouse count is one pixel on the client. Fractions
+  are carried between events, so slow movement isn't lost at low multipliers. This setting
+  doesn't affect the fallback path.
+
+```sh
+# Windows server: raw input at 1.5x pointer speed
+deskflow-core server -c deskflow-server.conf --pointer-speed 1.5
+```
+
 ## Download
 
 [![Downloads: Stable Release](https://img.shields.io/github/downloads/deskflow/deskflow/latest/total?style=for-the-badge&logo=github&label=Download%20Stable)](https://github.com/deskflow/deskflow/releases/latest)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[![Downloads: Continuous Build](https://img.shields.io/github/downloads/deskflow/deskflow/continuous/total?style=for-the-badge&logo=github&label=Download%20Continuous)](https://github.com/deskflow/deskflow/releases/continuous)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[![Download From Flathub](https://img.shields.io/flathub/downloads/org.deskflow.deskflow?style=for-the-badge&logo=flathub&label=Download%20from%20flathub)](https://flathub.org/apps/org.deskflow.deskflow)

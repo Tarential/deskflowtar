@@ -42,6 +42,13 @@ SettingsDialog::SettingsDialog(QWidget *parent, const IServerConfig &serverConfi
   ui->comboLogLevel->setItemData(7, tr("Verbose debug output"), Qt::ToolTipRole);
   ui->lblDebugWarning->setVisible(false);
 
+#ifndef Q_OS_WIN
+  // raw mouse input is only implemented for Windows servers
+  ui->cbRawMouseInput->setVisible(false);
+  ui->lblPointerSpeed->setVisible(false);
+  ui->sbPointerSpeed->setVisible(false);
+#endif
+
   ui->comboTlsKeyLength->setItemIcon(0, QIcon::fromTheme(QStringLiteral("security-medium")));
   ui->comboTlsKeyLength->setItemIcon(1, QIcon::fromTheme(QIcon::ThemeIcon::SecurityHigh));
   ui->lblTlsCertInfo->setFixedSize(28, 28);
@@ -77,6 +84,7 @@ void SettingsDialog::initConnections() const
   connect(ui->btnTlsCertPath, &QPushButton::clicked, this, &SettingsDialog::browseCertificatePath);
   connect(ui->btnBrowseLog, &QPushButton::clicked, this, &SettingsDialog::browseLogPath);
   connect(ui->cbLogToFile, &QCheckBox::toggled, this, &SettingsDialog::setLogToFile);
+  connect(ui->cbRawMouseInput, &QCheckBox::toggled, ui->sbPointerSpeed, &QWidget::setEnabled);
   connect(ui->comboLogLevel, &QComboBox::currentIndexChanged, this, &SettingsDialog::logLevelChanged);
 }
 
@@ -153,6 +161,8 @@ void SettingsDialog::accept()
   Settings::setValue(Settings::Client::InvertScrollDirection, ui->cbScrollDirection->isChecked());
   Settings::setValue(Settings::Client::PushServerConfig, ui->cbPushServerConfig->isChecked());
   Settings::setValue(Settings::Server::ConfigProvider, ui->lineConfigProvider->text().trimmed());
+  Settings::setValue(Settings::Server::RawMouseInput, ui->cbRawMouseInput->isChecked());
+  Settings::setValue(Settings::Server::PointerSpeed, ui->sbPointerSpeed->value());
   Settings::setValue(Settings::Gui::CloseToTray, ui->cbCloseToTray->isChecked());
   Settings::setValue(Settings::Gui::SymbolicTrayIcon, ui->rbIconMono->isChecked());
   Settings::setValue(Settings::Security::CheckPeers, ui->cbRequireClientCert->isChecked());
@@ -180,6 +190,8 @@ void SettingsDialog::loadFromConfig()
   ui->cbScrollDirection->setChecked(Settings::value(Settings::Client::InvertScrollDirection).toBool());
   ui->cbPushServerConfig->setChecked(Settings::value(Settings::Client::PushServerConfig).toBool());
   ui->lineConfigProvider->setText(Settings::value(Settings::Server::ConfigProvider).toString());
+  ui->cbRawMouseInput->setChecked(Settings::value(Settings::Server::RawMouseInput).toBool());
+  ui->sbPointerSpeed->setValue(Settings::value(Settings::Server::PointerSpeed).toDouble());
   ui->cbCloseToTray->setChecked(Settings::value(Settings::Gui::CloseToTray).toBool());
   ui->cbElevateDaemon->setChecked(Settings::value(Settings::Daemon::Elevate).toBool());
   ui->cbAutoUpdate->setChecked(Settings::value(Settings::Gui::AutoUpdateCheck).toBool());
@@ -282,6 +294,7 @@ void SettingsDialog::updateControls()
 
   ui->groupClientOptions->setEnabled(writable && isClientMode());
   ui->groupServerOptions->setEnabled(writable && !isClientMode());
+  ui->sbPointerSpeed->setEnabled(ui->cbRawMouseInput->isChecked());
 
   ui->widgetLogFilename->setEnabled(writable && logToFile);
 

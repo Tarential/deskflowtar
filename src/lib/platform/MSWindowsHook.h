@@ -21,9 +21,12 @@
 #define DESKFLOW_MSG_PRE_WARP WM_APP + 0x0017     // x; y
 #define DESKFLOW_MSG_SCREEN_SAVER WM_APP + 0x0018 // activated; <unused>
 #define DESKFLOW_MSG_DEBUG WM_APP + 0x0019        // data, data
+// raw input motion is waiting in MSWindowsDesks; <unused>; <unused>.  deliberately outside
+// the INPUT_FIRST..INPUT_LAST range so warps never flush it.
+#define DESKFLOW_MSG_RAW_MOTION WM_APP + 0x001A
 #define DESKFLOW_MSG_INPUT_FIRST DESKFLOW_MSG_KEY
 #define DESKFLOW_MSG_INPUT_LAST DESKFLOW_MSG_PRE_WARP
-#define DESKFLOW_HOOK_LAST_MSG DESKFLOW_MSG_DEBUG
+#define DESKFLOW_HOOK_LAST_MSG DESKFLOW_MSG_RAW_MOTION
 
 #define DESKFLOW_HOOK_FAKE_INPUT_VIRTUAL_KEY VK_CANCEL
 #define DESKFLOW_HOOK_FAKE_INPUT_SCANCODE 0
@@ -69,4 +72,12 @@ public:
   static int installScreenSaver();
 
   static int uninstallScreenSaver();
+
+  /**
+   * @brief Whether off-screen motion is read from Raw Input.
+   *
+   * When true the mouse hook only swallows motion while relaying events and
+   * reports nothing; Raw Input supplies the deltas.  Call from the hook thread.
+   */
+  static void setRawMotion(bool enabled);
 };

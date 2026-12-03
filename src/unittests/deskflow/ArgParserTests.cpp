@@ -204,6 +204,50 @@ void ArgParserTests::server_setConfigProvider()
   QCOMPARE(serverArgs.m_configProvider, "tvcomp");
 }
 
+void ArgParserTests::server_rawMouseDefaults()
+{
+  deskflow::ServerArgs serverArgs;
+  const int argc = 1;
+  std::array<const char *, argc> kCmd = {"stub"};
+
+  QVERIFY(m_parser.parseServerArgs(serverArgs, argc, kCmd.data()));
+
+  QVERIFY(serverArgs.m_rawMouseInput);
+  QCOMPARE(serverArgs.m_pointerSpeed, 1.0);
+}
+
+void ArgParserTests::server_noRawInput()
+{
+  deskflow::ServerArgs serverArgs;
+  const int argc = 2;
+  std::array<const char *, argc> kCmd = {"stub", "--no-raw-input"};
+
+  QVERIFY(m_parser.parseServerArgs(serverArgs, argc, kCmd.data()));
+
+  QVERIFY(!serverArgs.m_rawMouseInput);
+}
+
+void ArgParserTests::server_pointerSpeed()
+{
+  deskflow::ServerArgs serverArgs;
+  const int argc = 3;
+  std::array<const char *, argc> kCmd = {"stub", "--pointer-speed", "0.75"};
+
+  QVERIFY(m_parser.parseServerArgs(serverArgs, argc, kCmd.data()));
+
+  QCOMPARE(serverArgs.m_pointerSpeed, 0.75);
+}
+
+void ArgParserTests::server_pointerSpeedInvalid()
+{
+  for (const char *bad : {"0", "-1", "fast", "1.5x", "nan", "inf"}) {
+    deskflow::ServerArgs serverArgs;
+    const int argc = 3;
+    std::array<const char *, argc> kCmd = {"stub", "--pointer-speed", bad};
+    QVERIFY2(!m_parser.parseServerArgs(serverArgs, argc, kCmd.data()), bad);
+  }
+}
+
 void ArgParserTests::serverArgs()
 {
   deskflow::ServerArgs args;

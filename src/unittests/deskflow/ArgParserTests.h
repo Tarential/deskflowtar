@@ -26,6 +26,10 @@ private Q_SLOTS:
   void server_setConfigFile();
   void server_unexpectedParam();
   void server_setConfigProvider();
+  void server_rawMouseDefaults();
+  void server_noRawInput();
+  void server_pointerSpeed();
+  void server_pointerSpeedInvalid();
   void clientArgs();
   void client_yScroll();
   void client_setLangSync();

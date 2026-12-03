@@ -10,10 +10,13 @@
 
 #include "deskflow/MouseTypes.h"
 #include "deskflow/OptionTypes.h"
+#include "deskflow/RelativeMotionScaler.h"
 #include "mt/CondVar.h"
 #include "mt/Mutex.h"
 
+#include <atomic>
 #include <map>
+#include <mutex>
 #include <string>
 
 #define WIN32_LEAN_AND_MEAN
@@ -173,6 +176,22 @@ public:
   */
   void fakeMouseWheel(int32_t xDelta, int32_t yDelta) const;
 
+  //! Configure raw mouse input
+  /*!
+  When enabled, motion while the cursor is on another screen is read from
+  Raw Input instead of the mouse hook, scaled by \c pointerSpeed.  Takes
+  effect the next time the cursor leaves this screen.
+  */
+  void setRawMouse(bool enabled, double pointerSpeed);
+
+  //! Take pending raw motion
+  /*!
+  Called on the screen's thread in response to DESKFLOW_MSG_RAW_MOTION.
+  Returns the scaled motion added up since the last call, in pixels, and
+  false if there is none.
+  */
+  bool takeRawMotion(int32_t &dx, int32_t &dy);
+
   //@}
 
 private:
@@ -187,6 +206,12 @@ private:
     HWND m_window;
     HWND m_foregroundWindow;
     bool m_lowLevel;
+
+    // raw mouse input state, touched only by the desk's own thread
+    bool m_rawRegistered = false; // registered for raw mouse input on m_window
+    bool m_rawAbsolute = false;   // an absolute pointer is moving; using the hook path
+    bool m_clipped = false;       // we confined the cursor with ClipCursor
+    ULONGLONG m_lastClipCheck = 0;
   };
   using Desks = std::map<std::string, Desk *>;
 
@@ -204,6 +229,13 @@ private:
   void deskEnter(Desk *desk);
   void deskLeave(Desk *desk, HKL keyLayout);
   void deskThread(void *vdesk);
+
+  // raw mouse input, called on the desk's thread
+  void deskStartRawInput(Desk *desk);
+  void deskStopRawInput(Desk *desk);
+  void deskReadRawInput(Desk *desk, HRAWINPUT input);
+  void deskClipCursor(Desk *desk, bool clip);
+  void resetRawMotion();
 
   // desk switch checking and handling
   Desk *addDesk(const std::string &name, HDESK hdesk);
@@ -276,6 +308,13 @@ private:
 
   // options
   bool m_leaveForegroundOption;
+
+  // raw mouse input.  the desk threads add to m_rawScaler and post one
+  // DESKFLOW_MSG_RAW_MOTION at a time to m_threadID, which takes the total.
+  bool m_rawMouse = false;
+  std::mutex m_rawMutex;
+  deskflow::RelativeMotionScaler m_rawScaler;
+  std::atomic<bool> m_rawMotionPosted{false};
 
   IEventQueue *m_events;
 };

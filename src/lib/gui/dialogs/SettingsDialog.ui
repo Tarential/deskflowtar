@@ -86,8 +86,8 @@
          <property name="title">
           <string>Server mode</string>
          </property>
-         <layout class="QHBoxLayout" name="layoutServerOptions">
-          <item>
+         <layout class="QGridLayout" name="layoutServerOptions">
+          <item row="0" column="0">
            <widget class="QLabel" name="lblConfigProvider">
             <property name="text">
              <string>Accept screen layout from client:</string>
@@ -97,13 +97,58 @@
             </property>
            </widget>
           </item>
-          <item>
+          <item row="0" column="1">
            <widget class="QLineEdit" name="lineConfigProvider">
             <property name="toolTip">
              <string>Screen name of the client that holds the screen layout. Its layout replaces this server's when it connects. Leave empty to disable. Requires TLS with client certificate checking.</string>
             </property>
             <property name="placeholderText">
              <string>client screen name</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="0" colspan="2">
+           <widget class="QCheckBox" name="cbRawMouseInput">
+            <property name="toolTip">
+             <string>While the cursor is on a client screen, read mouse motion from Raw Input instead of moving the cursor back to the centre after every report. Smoother with high polling rate mice. Turn off to use the old behaviour.</string>
+            </property>
+            <property name="text">
+             <string>Use Raw Input for mouse motion on client screens</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="0">
+           <widget class="QLabel" name="lblPointerSpeed">
+            <property name="text">
+             <string>Pointer speed on client screens:</string>
+            </property>
+            <property name="buddy">
+             <cstring>sbPointerSpeed</cstring>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="1">
+           <widget class="QDoubleSpinBox" name="sbPointerSpeed">
+            <property name="toolTip">
+             <string>Multiplier applied to Raw Input mouse motion sent to clients. 1.0 sends one pixel per mouse count.</string>
+            </property>
+            <property name="suffix">
+             <string>×</string>
+            </property>
+            <property name="decimals">
+             <number>2</number>
+            </property>
+            <property name="minimum">
+             <double>0.05</double>
+            </property>
+            <property name="maximum">
+             <double>20.0</double>
+            </property>
+            <property name="singleStep">
+             <double>0.05</double>
+            </property>
+            <property name="value">
+             <double>1.0</double>
             </property>
            </widget>
           </item>

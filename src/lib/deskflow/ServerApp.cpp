@@ -108,6 +108,9 @@ void ServerApp::help()
        << " --config <pathname>"
        << " [--address <address>]"
        << " [--config-from-client <screen-name>]"
+#if SYSAPI_WIN32
+       << " [--no-raw-input] [--pointer-speed <multiplier>]"
+#endif
 
 #if WINAPI_XWINDOWS
        << " [--display <display>]"
@@ -121,6 +124,14 @@ void ServerApp::help()
        << "                             client, replacing the current one.\n"
        << "                             --config becomes optional. requires\n"
        << "                             TLS with client certificate checking.\n"
+#if SYSAPI_WIN32
+       << "      --no-raw-input       re-centre the cursor to measure motion while\n"
+       << "                             on a client screen instead of reading\n"
+       << "                             Raw Input (the old behaviour).\n"
+       << "      --pointer-speed <multiplier>\n"
+       << "                           scale Raw Input motion sent to clients\n"
+       << "                             (default 1.0).\n"
+#endif
        << s_helpGeneralArgs
        << "      --disable-client-cert-check disable client SSL certificate \n"
           "                                     checking (deprecated)\n"
@@ -527,7 +538,9 @@ bool ServerApp::startServer()
 deskflow::Screen *ServerApp::createScreen()
 {
 #if WINAPI_MSWINDOWS
-  return new deskflow::Screen(new MSWindowsScreen(true, args().m_noHooks, getEvents()), getEvents());
+  auto *screen = new MSWindowsScreen(true, args().m_noHooks, getEvents());
+  screen->setRawMouse(args().m_rawMouseInput, args().m_pointerSpeed);
+  return new deskflow::Screen(screen, getEvents());
 #endif
 
 #if defined(WINAPI_XWINDOWS) or defined(WINAPI_LIBEI)

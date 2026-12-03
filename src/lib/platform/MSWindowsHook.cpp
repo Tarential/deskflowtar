@@ -33,6 +33,7 @@ static BYTE g_keyState[256] = {0};
 static DWORD g_hookThread = 0;
 static bool g_fakeServerInput = false;
 static BOOL g_isPrimary = TRUE;
+static bool g_rawMotion = false;
 
 MSWindowsHook::~MSWindowsHook()
 {
@@ -508,6 +509,10 @@ static bool mouseHookHandler(WPARAM wParam, int32_t x, int32_t y, int32_t data)
   case WM_NCMOUSEMOVE:
   case WM_MOUSEMOVE:
     if (g_mode == kHOOK_RELAY_EVENTS) {
+      if (g_rawMotion) {
+        // raw input reports the motion; just keep the cursor still
+        return true;
+      }
       // relay and eat event
       PostThreadMessage(g_threadID, DESKFLOW_MSG_MOUSE_MOVE, x, y);
       return true;
@@ -693,6 +698,11 @@ int MSWindowsHook::installScreenSaver()
   }
 
   return (g_getMessage != nullptr) ? 1 : 0;
+}
+
+void MSWindowsHook::setRawMotion(bool enabled)
+{
+  g_rawMotion = enabled;
 }
 
 int MSWindowsHook::uninstallScreenSaver()

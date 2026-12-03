@@ -531,6 +531,11 @@ void MSWindowsScreen::warpCursor(int32_t x, int32_t y)
   saveMousePosition(x, y);
 }
 
+void MSWindowsScreen::setRawMouse(bool enabled, double pointerSpeed)
+{
+  m_desks->setRawMouse(enabled && m_isPrimary && !m_noHooks, pointerSpeed);
+}
+
 void MSWindowsScreen::saveMousePosition(int32_t x, int32_t y)
 {
   m_xCursor = x;
@@ -900,6 +905,9 @@ bool MSWindowsScreen::onPreDispatchPrimary(HWND, UINT message, WPARAM wParam, LP
   case DESKFLOW_MSG_MOUSE_MOVE:
     return onMouseMove(static_cast<int32_t>(wParam), static_cast<int32_t>(lParam));
 
+  case DESKFLOW_MSG_RAW_MOTION:
+    return onRawMotion();
+
   case DESKFLOW_MSG_MOUSE_WHEEL:
     // XXX -- support x-axis scrolling
     return onMouseWheel(0, static_cast<int32_t>(wParam));
@@ -1264,6 +1272,26 @@ bool MSWindowsScreen::onMouseMove(int32_t mx, int32_t my)
     }
   }
 
+  return true;
+}
+
+bool MSWindowsScreen::onRawMotion()
+{
+  // always take, so the desks can post the next notification
+  int32_t dx = 0;
+  int32_t dy = 0;
+  if (!m_desks->takeRawMotion(dx, dy)) {
+    return true;
+  }
+
+  // raw input is only registered while off screen; drop anything that raced a
+  // screen change
+  if (ignore() || m_isOnScreen) {
+    return true;
+  }
+
+  LOG_DEBUG3("raw mouse motion: %+d,%+d", dx, dy);
+  sendEvent(EventTypes::PrimaryScreenMotionOnSecondary, MotionInfo::alloc(dx, dy));
   return true;
 }
 

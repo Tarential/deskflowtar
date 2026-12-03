@@ -33,6 +33,12 @@ public:
 
   /// Screen name of the client allowed to push this server's config; empty disables pushing
   std::string m_configProvider = "";
+
+  /// Windows: read off-screen motion from Raw Input instead of re-centring the cursor
+  bool m_rawMouseInput = true;
+
+  /// Windows: multiplier applied to Raw Input motion sent to clients
+  double m_pointerSpeed = 1.0;
 };
 
 } // namespace deskflow

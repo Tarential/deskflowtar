@@ -46,6 +46,14 @@ public:
   */
   static void init(HINSTANCE);
 
+  //! Configure raw mouse input (primary screen only)
+  /*!
+  When enabled, motion while the cursor is on a client screen comes from Raw
+  Input, scaled by \c pointerSpeed, instead of re-centring the cursor after
+  every hook event.
+  */
+  void setRawMouse(bool enabled, double pointerSpeed);
+
   //@}
   //! @name accessors
   //@{
@@ -174,6 +182,7 @@ private: // HACK
   bool onHotKey(WPARAM, LPARAM);
   bool onMouseButton(WPARAM, LPARAM);
   bool onMouseMove(int32_t x, int32_t y);
+  bool onRawMotion();
   bool onMouseWheel(int32_t xDelta, int32_t yDelta);
   bool onScreensaver(bool activated);
   bool onDisplayChange();
