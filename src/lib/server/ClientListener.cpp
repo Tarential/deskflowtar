@@ -137,6 +137,13 @@ void ClientListener::handleClientConnecting()
       [this, rawSocketPointer](const auto &) { handleClientAccepted(rawSocketPointer); }
   );
 
+  // A socket whose TLS handshake fails never becomes a client, so free it here; otherwise
+  // it (and its file descriptor) would stay open until the server shuts down.
+  m_events->addHandler(
+      EventTypes::SocketDisconnected, rawSocketPointer->getEventTarget(),
+      [this, rawSocketPointer](const auto &) { handleClientSocketFailed(rawSocketPointer); }
+  );
+
   // When using non SSL, server accepts clients immediately, while SSL
   // has to call secure accept which may require retry
   if (m_securityLevel == SecurityLevel::PlainText) {
@@ -147,6 +154,9 @@ void ClientListener::handleClientConnecting()
 void ClientListener::handleClientAccepted(IDataSocket *socket)
 {
   LOG_NOTE("accepted client connection");
+
+  // from here on the client proxy handles disconnects
+  m_events->removeHandler(EventTypes::SocketDisconnected, socket->getEventTarget());
 
   // filter socket messages, including a packetizing filter
   deskflow::IStream *stream = new PacketStreamFilter(m_events, socket, false);
@@ -164,6 +174,17 @@ void ClientListener::handleClientAccepted(IDataSocket *socket)
   m_events->addHandler(EventTypes::ClientProxyUnknownFailure, client, [this, client](const auto &) {
     removeUnknownClient(client);
   });
+}
+
+void ClientListener::handleClientSocketFailed(IDataSocket *socket)
+{
+  if (m_clientSockets.erase(socket) == 0) {
+    return;
+  }
+  LOG_DEBUG("dropping client connection that failed before it was accepted");
+  m_events->removeHandler(EventTypes::ClientListenerAccepted, socket->getEventTarget());
+  m_events->removeHandler(EventTypes::SocketDisconnected, socket->getEventTarget());
+  delete socket;
 }
 
 void ClientListener::handleUnknownClient(ClientProxyUnknown *unknownClient)

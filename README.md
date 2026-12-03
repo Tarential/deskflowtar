@@ -84,6 +84,60 @@ you to confirm fingerprints the first time two computers connect.
   saving there reconnects and sends the new layout. To send an existing config file, choose it as
   the external config in that editor.
 
+### Building and running on recent macOS
+
+This fork builds on recent macOS SDKs (CMake 4, Homebrew Qt) and makes a self-contained app:
+
+- It skips the empty `--sysroot` flag when CMake leaves the SDK path unset, so linking works.
+- It stops linking the AGL framework when the SDK no longer has it. Qt still asks for it.
+- After `macdeployqt`, `cmake --install` runs `deploy/mac/bundle-deps.sh`. The script copies in the
+  Qt frameworks and libraries that `macdeployqt` misses with Homebrew Qt (QtDBus, for example). It
+  also points `deskflow-core` and the GUI at the bundled copies instead of the Qt install. Without
+  it, the app fails at launch with "Library not loaded", or breaks the next time Homebrew upgrades.
+
+```sh
+cmake -S. -Bbuild -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH="$(brew --prefix qt);$(brew --prefix openssl@3)" \
+  -DCMAKE_INSTALL_PREFIX="$PWD/build/stage"
+cmake --build build
+cmake --install build          # produces build/stage/Deskflow.app
+ditto build/stage/Deskflow.app /Applications/Deskflow.app
+```
+
+**Running only the client, without the GUI.** A launchd agent can start `deskflow-core` at login and
+restart it if it exits. Save this as `~/Library/LaunchAgents/org.deskflow.client.plist`, changing
+the screen name and server address:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>org.deskflow.client</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Applications/Deskflow.app/Contents/MacOS/deskflow-core</string>
+    <string>client</string>
+    <string>-f</string>
+    <string>--debug</string><string>INFO</string>
+    <string>--name</string><string>my-laptop</string>
+    <string>server.local:24800</string>
+  </array>
+  <key>LimitLoadToSessionType</key><string>Aqua</string>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>/tmp/deskflow-client.log</string>
+  <key>StandardErrorPath</key><string>/tmp/deskflow-client.log</string>
+</dict>
+</plist>
+```
+
+Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.deskflow.client.plist`.
+Add `--enable-crypto` if the server uses TLS. Then allow `deskflow-core` under Privacy & Security →
+Accessibility and Local Network.
+
 ## Download
 
 [![Downloads: Stable Release](https://img.shields.io/github/downloads/deskflow/deskflow/latest/total?style=for-the-badge&logo=github&label=Download%20Stable)](https://github.com/deskflow/deskflow/releases/latest)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[![Downloads: Continuous Build](https://img.shields.io/github/downloads/deskflow/deskflow/continuous/total?style=for-the-badge&logo=github&label=Download%20Continuous)](https://github.com/deskflow/deskflow/releases/continuous)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[![Download From Flathub](https://img.shields.io/flathub/downloads/org.deskflow.deskflow?style=for-the-badge&logo=flathub&label=Download%20from%20flathub)](https://flathub.org/apps/org.deskflow.deskflow)
