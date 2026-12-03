@@ -12,9 +12,8 @@
 
 namespace deskflow::server {
 
-std::optional<std::string> parsePushedConfig(
-    const std::string &text, const std::string &primaryName, const std::string &providerName, Config &out
-)
+std::optional<std::string>
+parsePushedConfig(const std::string &text, const std::string &primaryName, const std::string &providerName, Config &out)
 {
   // validate in a scratch config first so a bad push never touches `out`
   Config parsed(nullptr);

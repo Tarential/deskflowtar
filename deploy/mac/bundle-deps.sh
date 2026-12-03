@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: (C) 2026 Deskflow Developers
 # SPDX-License-Identifier: MIT
 #
 # Finish making Deskflow.app self-contained after macdeployqt.

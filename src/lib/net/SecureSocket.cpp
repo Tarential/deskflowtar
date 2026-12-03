@@ -34,7 +34,6 @@
 //
 static const std::size_t s_maxInputBufferSize = 1024 * 1024;
 
-
 struct Ssl
 {
   SSL_CTX *m_context = nullptr;
