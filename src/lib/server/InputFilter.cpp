@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 
 // -----------------------------------------------------------------------------
 // Input Filter Condition Classes
@@ -545,6 +546,14 @@ InputFilter::Rule::Rule(const Rule &rule)
   copy(rule);
 }
 
+InputFilter::Rule::Rule(Rule &&rule) noexcept
+    : m_condition(std::exchange(rule.m_condition, nullptr)),
+      m_activateActions(std::exchange(rule.m_activateActions, {})),
+      m_deactivateActions(std::exchange(rule.m_deactivateActions, {}))
+{
+  // do nothing
+}
+
 InputFilter::Rule::~Rule()
 {
   clear();
@@ -554,6 +563,17 @@ InputFilter::Rule &InputFilter::Rule::operator=(const Rule &rule)
 {
   if (&rule != this) {
     copy(rule);
+  }
+  return *this;
+}
+
+InputFilter::Rule &InputFilter::Rule::operator=(Rule &&rule) noexcept
+{
+  if (&rule != this) {
+    clear();
+    m_condition = std::exchange(rule.m_condition, nullptr);
+    m_activateActions = std::exchange(rule.m_activateActions, {});
+    m_deactivateActions = std::exchange(rule.m_deactivateActions, {});
   }
   return *this;
 }

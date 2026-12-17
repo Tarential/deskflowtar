@@ -304,9 +304,13 @@ public:
     Rule() = default;
     explicit Rule(Condition *adopted);
     Rule(const Rule &);
+    // moving keeps the condition's registered hotkey id, which copying drops.  it must
+    // be noexcept or std::vector copies enabled rules when it grows.
+    Rule(Rule &&) noexcept;
     ~Rule();
 
     Rule &operator=(const Rule &);
+    Rule &operator=(Rule &&) noexcept;
 
     // replace the condition
     void setCondition(Condition *adopted);

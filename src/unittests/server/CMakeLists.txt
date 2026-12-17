@@ -29,3 +29,11 @@ create_test(
   SOURCE PushedConfigTests.cpp
   WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/server"
 )
+
+create_test(
+  NAME InputFilterTests
+  DEPENDS server
+  LIBS base arch ${extra_libs}
+  SOURCE InputFilterTests.cpp
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/server"
+)
